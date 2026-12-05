@@ -57,7 +57,7 @@ JSMODULES = [
     {
         "name": "View Assist Helper",
         "filename": "view_assist.js",
-        "version": "1.0.32-rc15",
+        "version": "1.0.32-rc17",
     },
 ]
 # mins between checks for updated versions of dashboard and views
@@ -315,7 +315,7 @@ INTENT_TO_VIEW_MAPPING = {
         "ViewAssistShowClimate",
     ],
     CONF_WEATHER: ["HassGetWeather"],
-    "list": [
+    "list_view": [
         "get_items",
         "HassShoppingListAddItem",
         "HassShoppingListCompleteItem",
