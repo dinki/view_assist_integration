@@ -1,7 +1,7 @@
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc15"
+const version = "1.0.32-rc17"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
@@ -384,6 +384,17 @@ class ViewAssistHelpers {
     const missing = requirements.filter(req => window.customElements.get(req) === undefined);
     if (missing.length) {
       return "<div style='display: flex; align-items: center;'><p class='error'>Missing required resources: " + missing.join(", ") + "</p></div>";
+    }
+  }
+
+  async getAllInstances() {
+    try {
+      const _hass = await hass();
+      return await _hass.callWS({
+        type: 'view_assist/get_all_instances',
+      });
+    } catch (e) {
+      console.log("View Assist - Error getting all instances: ", e.message);
     }
   }
 }

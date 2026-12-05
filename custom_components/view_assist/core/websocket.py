@@ -25,8 +25,9 @@ from ..helpers import (  # noqa: TID252
     get_config_entry_by_entity_id,
     get_entity_id_by_browser_id,
     get_mimic_entity_id,
+    get_integration_entries,
 )
-from ..typed import VAConfigEntry, VAEvent, VAEventType  # noqa: TID252
+from ..typed import DISPLAY_DEVICE_TYPES, VAConfigEntry, VAEvent, VAEventType  # noqa: TID252
 from .timers import TimerManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -390,6 +391,27 @@ def setup_websocket_commands(hass: HomeAssistant) -> None:
 
         connection.send_result(msg["id"], {"success": True})
 
+    # Get all instances of View Assist and return the config entry id and name
+    @websocket_command(
+        {
+            vol.Required("type"): f"{DOMAIN}/get_all_instances",
+        }
+    )
+    @async_response
+    async def handle_get_all_instances(
+        hass: HomeAssistant, connection: ActiveConnection, msg: dict
+    ) -> None:
+        """Get a list of all the instances of view assist active on this server."""
+        entries = get_integration_entries(hass, [*DISPLAY_DEVICE_TYPES])
+        instances = [
+            {
+                "config_entry_id": entry.entry_id,
+                "name": entry.title,
+            }
+            for entry in entries
+        ]
+        connection.send_result(msg["id"], {"instances": instances})
+
     # Register device activity
     @websocket_command(
         {
@@ -418,4 +440,5 @@ def setup_websocket_commands(hass: HomeAssistant) -> None:
     async_register_command(hass, handle_get_server_time)
     async_register_command(hass, handle_get_timer_by_name)
     async_register_command(hass, handle_set_current_path)
+    async_register_command(hass, handle_get_all_instances)
     async_register_command(hass, handle_register_activity)
