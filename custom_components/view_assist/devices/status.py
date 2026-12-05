@@ -81,6 +81,7 @@ class Status:
     current_path: str | None = None
     hold: bool = False
     mode: VAMode = VAMode.NORMAL
+    night_mode: bool = False
     is_music_playing: bool = False
     media_content_type: str | None = None
     media_artist: str | None = None
@@ -501,6 +502,10 @@ class StatusManager(DeviceModule, Status):
             self.hold = True
             return False
 
+        if value == "night":
+            self.night_mode = True
+            return False
+
         # Show the cycle icon while in cycle mode
         if mm := MenuManager.get(self._hass, self._config):
             if value == VAMode.CYCLE:
@@ -510,6 +515,7 @@ class StatusManager(DeviceModule, Status):
 
         if value == "normal":
             self.hold = False
+            self.night_mode = False
         return True
 
     def _on_set_hold(self, enable: bool) -> None:
