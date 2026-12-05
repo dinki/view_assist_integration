@@ -24,7 +24,7 @@ PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 DOMAIN = "view_assist"
 GITHUB_REPO = "dinki/View-Assist"
-GITHUB_BRANCH = "main"
+GITHUB_BRANCH = "dev-intent"
 GITHUB_DEV_BRANCH = "dev"
 GITHUB_TOKEN_FILE = "github.token"
 DASHBOARD_VIEWS_GITHUB_PATH = "View Assist dashboard and views"
@@ -314,8 +314,13 @@ INTENT_TO_VIEW_MAPPING = {
         "HassClimateSetTemperature",
         "ViewAssistShowClimate",
     ],
-    CONF_WEATHER: ["HassGetWeather"],
-    "list_view": [
+    CONF_WEATHER: [
+        "HassGetWeather",
+        "ViewAssistWeatherCurrent",
+        "ViewAssistWeatherForecast",
+        "ViewAssistWeatherRain",
+    ],
+    "list": [
         "get_items",
         "HassShoppingListAddItem",
         "HassShoppingListCompleteItem",
@@ -328,7 +333,7 @@ INTENT_TO_VIEW_MAPPING = {
         "ViewAssistReadRestList",
     ],
     "calendar": ["ViewAssistShowCalendar"],
-    "info": ["info", "HassBroadcast", "VAWhatDidYouSay", "AIResponse"],
+    "info": ["info", "HassBroadcast", "VAWhatDidYouSay", "AIResponse", "web_search_call"],
     "intent": ["HassTurnOn", "HassTurnOff"],
     "camera": ["ViewAssistDisplayCamera"],
 }
