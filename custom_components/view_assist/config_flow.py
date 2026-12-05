@@ -691,7 +691,9 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
             # This is just updating the core config so update config_entry.data
             user_input[CONF_TYPE] = self.va_type
             self.hass.config_entries.async_update_entry(
-                self.config_entry, data=user_input
+                self.config_entry,
+                data=user_input,
+                title=user_input[CONF_NAME],
             )
             return self.async_create_entry(data=None)
 
