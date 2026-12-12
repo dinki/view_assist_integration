@@ -79,6 +79,10 @@ class ViewAssistSensor(SensorEntity):
             )
         )
 
+    async def async_update(self) -> None:
+        """Fetch new state data for the sensor."""
+        self._attr_native_value = dt_util.now()
+
     async def _event_handler(self, event: VAEvent):
         """Handle internal events."""
         if event.event_name != VAEventType.STATUS_CHANGE:
@@ -145,8 +149,8 @@ class ViewAssistSensor(SensorEntity):
             attrs["media_track"] = sm.media_track
             attrs["muted"] = sm.muted
             attrs["use_announce"] = sm.config.default.use_announce
-            attrs["mute_switch"] = (
-                get_mute_switch_entity_id(self.hass, sm.config.core.mic_device),
+            attrs["mute_switch"] = get_mute_switch_entity_id(
+                self.hass, sm.config.core.mic_device
             )
             attrs["alarm_sounding"] = sm.alarm_sounding
         return attrs
@@ -171,10 +175,10 @@ class ViewAssistSensor(SensorEntity):
             attrs["home"] = sm.config.dashboard.home
             attrs["menu_active"] = sm.menu_active
             attrs["menu_config"] = sm.config.dashboard.display_settings.menu_config
-            attrs["menu_items"] = sm.menu_items.copy()
+            attrs["menu_items"] = sm.menu_items.copy() if sm.menu_items else []
             attrs["mode"] = sm.mode
             attrs["screen_mode"] = sm.config.dashboard.display_settings.screen_mode
-            attrs["status_icons"] = sm.status_icons.copy()
+            attrs["status_icons"] = sm.status_icons.copy() if sm.status_icons else []
             attrs["status_icons_size"] = (
                 sm.config.dashboard.display_settings.status_icons_size
             )
