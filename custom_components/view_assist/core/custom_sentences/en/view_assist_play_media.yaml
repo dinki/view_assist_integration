@@ -13,3 +13,25 @@ intents:
           - "(add|append) [the] {media_class} {search_query} [to [the] [end of [the]] queue]"
         slots:
           enqueue: "add"
+      - sentences:
+          - "(play|start) [a] radio [mode] (based on|for|from) {search_query} [in [<the>] {area}]"
+        slots:
+          radio_mode: true
+          media_class: "artist"
+      - sentences:
+          - "(play|start) [a] radio [mode] (based on|for|from) {search_query} on [<the>] {name} [in [<the>] {area}]"
+        requires_context:
+          domain: media_player
+        slots:
+          radio_mode: true
+          media_class: "artist"
+      - sentences:
+          - "(play|start) [the] radio station {search_query} [in [<the>] {area}]"
+        slots:
+          media_class: "radio"
+      - sentences:
+          - "(play|start) [the] radio station {search_query} on [<the>] {name} [in [<the>] {area}]"
+        requires_context:
+          domain: media_player
+        slots:
+          media_class: "radio"

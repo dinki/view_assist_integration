@@ -156,6 +156,8 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         "If unsure, omit it and the tool infers it from the query. "
         "'enqueue' (optional) queues the media instead of playing it now: 'next' plays it after the current item "
         "and 'add' puts it at the end of the queue. Omit it unless the user asks to queue or add the media. "
+        "'radio_mode' (optional) set to true starts a radio of similar music based on the match, "
+        "e.g. 'start a radio based on Queen'. Only Music Assistant players have a radio mode. "
         "'name' (optional) is the media player's entity_id, or its friendly name. "
         "Omit it if the user did not name a player or room, and the current device's player will be used. "
         "The result contains 'success' set to true if playback started, or an 'error' message otherwise. "
@@ -170,6 +172,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
             vol.Required("search_query"): cv.string,
             vol.Optional("media_class"): vol.In(_SLOT_MEDIA_CLASSES),
             vol.Optional("enqueue"): vol.In(_SLOT_ENQUEUE_MODES),
+            vol.Optional("radio_mode"): cv.boolean,
             # Optional name/area/floor slots handled by intent matcher
             vol.Optional("name"): cv.string,
             vol.Optional("area"): cv.string,
@@ -284,6 +287,12 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         }
         if enqueue_value:
             play_data["enqueue"] = enqueue_value
+        # Get radio mode if provided. It is a Music Assistant feature, so any
+        # other player plays the match itself.
+        radio_mode_slot = slots.get("radio_mode", {})
+        radio_mode = bool(radio_mode_slot.get("value") and config_entry_id)
+        if radio_mode:
+            play_data["extra"] = {"radio_mode": True}
         try:
             await hass.services.async_call(
                 MEDIA_PLAYER_DOMAIN,
@@ -298,7 +307,10 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         # Success
         response = intent_obj.create_response()
-        verb, ending = _ENQUEUE_SPEECH.get(enqueue_value, ("Playing", ""))
+        if radio_mode:
+            verb, ending = "Starting a radio based on", ""
+        else:
+            verb, ending = _ENQUEUE_SPEECH.get(enqueue_value, ("Playing", ""))
         if best_candidate.media_class not in ("track"):
             sentence = f"{verb} the {best_candidate.media_class}, {best_candidate.name}"
         else:
