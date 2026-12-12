@@ -13,6 +13,7 @@ intents:
       - sentences:
           - "<what_is> [<the>] (song|music|track) [that is|that's] [<currently>] playing"
           - "<what_is> [<currently>] playing"
+          - "<what_is> playing (now|<currently>)"
           - "<what_is> this [(song|track)]"
           - "(what|which) (song|track|music) is (this|[<currently>] playing)"
           - "(who's|who is) (singing|playing) [this|<the> (song|track|music)]"

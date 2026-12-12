@@ -342,13 +342,15 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         separator = re.escape(_get_artist_separator_word(language))
         music_by_re = re.compile(
-            rf"^music\s+{separator}\s+(?P<artist>.+)$", re.IGNORECASE
+            rf"^(?:some\s+)?(?:music|songs)\s+{separator}\s+(?P<artist>.+)$",
+            re.IGNORECASE,
         )
         by_artist_re = re.compile(
             rf"^(?P<title>.+?)\s+{separator}\s+(?P<artist>.+)$", re.IGNORECASE
         )
 
-        # "music by [artist]" -> artist search, term is the artist name
+        # "[some] music by [artist]" or "[some] songs by [artist]" -> artist
+        # search, term is the artist name
         if (music_by_match := music_by_re.match(text)) is not None:
             artist_term = music_by_match.group("artist").strip().lower()
             return artist_term, artist_term, "artist"
