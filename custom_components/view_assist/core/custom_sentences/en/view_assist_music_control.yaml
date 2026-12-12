@@ -1,0 +1,151 @@
+language: "en"
+lists:
+  source:
+    wildcard: true
+
+intents:
+  ViewAssistMusicShuffle:
+    data:
+      - sentences:
+          - "shuffle on"
+          - "(turn on|enable) shuffle"
+          - "shuffle [[my] (music|songs)]"
+        slots:
+          shuffle_setting: "on"
+      - sentences:
+          - "shuffle off"
+          - "(turn off|disable) shuffle"
+          - "stop shuffling"
+        slots:
+          shuffle_setting: "off"
+  ViewAssistMusicRepeat:
+    data:
+      - sentences:
+          - "repeat off"
+          - "(turn off|disable) repeat"
+          - "stop repeating"
+        slots:
+          repeat_mode: "off"
+      - sentences:
+          - "repeat one"
+          - "repeat (this|the) (song|track)"
+        slots:
+          repeat_mode: "one"
+      - sentences:
+          - "repeat all"
+          - "repeat everything"
+          - "repeat (this|the) album"
+          - "repeat the (queue|playlist)"
+        slots:
+          repeat_mode: "all"
+  ViewAssistMusicClearQueue:
+    data:
+      - sentences:
+          - "(clear|empty) [the] queue"
+  ViewAssistMusicStop:
+    data:
+      - sentences:
+          - "stop [playing] [the] (music|playback)"
+          - "stop playing"
+  ViewAssistMusicSelectSource:
+    data:
+      - sentences:
+          - "(set|change|switch) [the] source to [the] {source}"
+  ViewAssistMusicFavorite:
+    data:
+      - sentences:
+          - "(favorite|favourite|like) [this] (song|track)"
+
+responses:
+  intents:
+    ViewAssistMusicShuffle:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set shuffle_setting = slots.shuffle_setting if slots.shuffle_setting is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support shuffle.
+        {% elif shuffle_setting == 'on' %}
+            Shuffle on.
+        {% else %}
+            Shuffle off.
+        {% endif %}
+    ViewAssistMusicRepeat:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set repeat_mode = slots.repeat_mode if slots.repeat_mode is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support repeat.
+        {% elif repeat_mode == 'one' %}
+            Repeating this track.
+        {% elif repeat_mode == 'all' %}
+            Repeating the queue.
+        {% else %}
+            Repeat off.
+        {% endif %}
+    ViewAssistMusicClearQueue:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support clearing the queue.
+        {% else %}
+            Queue cleared.
+        {% endif %}
+    ViewAssistMusicStop:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player cannot be stopped.
+        {% else %}
+            Stopped.
+        {% endif %}
+    ViewAssistMusicSelectSource:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set source = slots.source if slots.source is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support changing the source.
+        {% elif error == 'item_not_found' %}
+            I could not find a source named {{ source }}.
+        {% else %}
+            Source set to {{ source }}.
+        {% endif %}
+    ViewAssistMusicFavorite:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'item_not_found' %}
+            Nothing is playing right now.
+        {% elif error == 'incompatible_device' %}
+            I could not add this song to your favorites.
+        {% else %}
+            Added to your favorites.
+        {% endif %}
