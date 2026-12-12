@@ -332,6 +332,7 @@ INTENT_TO_VIEW_MAPPING = {
         INTENT_MEDIA_PAUSE,
         INTENT_MEDIA_SEARCH_AND_PLAY,
         INTENT_MEDIA_UNPAUSE,
+        "ViewAssistMusicPlayRandom",
     ],
     CONF_CLIMATE: [
         intent.INTENT_GET_TEMPERATURE,
