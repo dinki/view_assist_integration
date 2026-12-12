@@ -155,6 +155,13 @@ class DashboardConfig:
     info: str | None = None
     camera: str | None = None
     weather: str | None = None
+    thermostat: str | None = None
+    alert: str | None = None
+    calendar: str | None = None
+    infopic: str | None = None
+    locate: str | None = None
+    sports: str | None = None
+    webpage: str | None = None
     menu: list[dict[str, Any]] = field(default_factory=list)
     menu_include_master: bool = False
     background_settings: BackgroundConfig = field(default_factory=BackgroundConfig)

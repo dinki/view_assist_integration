@@ -91,20 +91,10 @@
         "title": "{name} Dashboard Options",
         "description": "{description}",
         "data": {
-          "dashboard": "Dashboard",
-          "home": "Home screen",
-          "music": "Music view",
-          "intent": "Intent view",
-          "list_view": "List view",
-          "timers": "Timers view"
+          "dashboard": "Dashboard"
         },
         "data_description": {
-          "dashboard": "The base dashboard for View Assist (do not include trailing slash)",
-          "home": "The screen to return to after timeout",
-          "music": "The view to return to when in music mode",
-          "intent": "The view to display for default HA actions for displaying those entities",
-          "list_view": "The view to display when updating a list",
-          "timers": "The view to display for timers"
+          "dashboard": "The base dashboard for View Assist (do not include trailing slash)"
         },
         "sections": {
           "background_settings": {
@@ -130,17 +120,30 @@
               "immich_album_name": "Exact album name to choose photos from. Leave empty to use the whole library"
             }
           },
+          "menu_status_settings": {
+            "name": "Menu & Status Icons",
+            "description": "Options for the menu and status icons",
+            "data": {
+              "status_icons_size": "Status icon size",
+              "status_icons": "Launch icons",
+              "menu_config": "Menu configuration",
+              "menu_items": "Menu items",
+              "menu_timeout": "Menu timeout"
+            },
+            "data_description": {
+              "status_icons_size": "Size of the icons in the status icon display",
+              "status_icons": "Advanced option! List of custom launch icons to set on start up. Do not change this if you do not know what you are doing",
+              "menu_config": "Configure the menu behavior",
+              "menu_items": "List of items to show in the menu when activated",
+              "menu_timeout": "Time in seconds before menu automatically closes (0 to disable timeout)"
+            }
+          },
           "display_settings": {
             "name": "Display Settings",
             "description": "Options for the display device",
             "data": {
               "assist_prompt": "Assist prompt",
               "font_style": "Font style",
-              "status_icons_size": "Status icon size",
-              "status_icons": "Launch icons",
-              "menu_config": "Menu configuration",
-              "menu_items": "Menu items",
-              "menu_timeout": "Menu timeout",
               "time_format": "Time format",
               "screen_mode": "Show/hide header and sidebar",
               "cycle_views": "Cycle views",
@@ -151,17 +154,40 @@
             "data_description": {
               "assist_prompt": "The Assist notification prompt style to use for wake word detection and intent processing",
               "font_style": "The default font to use for this satellite device. Font name must match perfectly and be available",
-              "status_icons_size": "Size of the icons in the status icon display",
-              "status_icons": "Advanced option! List of custom launch icons to set on start up. Do not change this if you do not know what you are doing",
-              "menu_config": "Configure the menu behavior",
-              "menu_items": "List of items to show in the menu when activated",
-              "menu_timeout": "Time in seconds before menu automatically closes (0 to disable timeout)",
               "time_format": "Sets clock display time format",
               "screen_mode": "Show or hide the header and sidebar",
               "cycle_views": "List of items to show when in cycle mode",
               "navigation_transition": "Fade the screen out and back in when navigating between views",
               "clock_style": "Choose the clock layout for this display. [Examples](https://dinki.github.io/View-Assist/docs/extend-functionality/views/clock)",
               "keep_timer_screen_on": "When a timer is running, show the timers view after inactivity instead of the usual screen."
+            }
+          },
+          "views": {
+            "name": "Views",
+            "description": "The path of the view used for each View Assist card. Defaults to the dashboard path plus the card directory name",
+            "data": {
+              "home": "Home screen",
+              "alert": "Alert view",
+              "calendar": "Calendar view",
+              "camera": "Camera view",
+              "info": "Info view",
+              "infopic": "Info picture view",
+              "intent": "Intent view",
+              "list_view": "List view",
+              "locate": "Locate view",
+              "music": "Music view",
+              "sports": "Sports view",
+              "thermostat": "Thermostat view",
+              "timers": "Timers view",
+              "weather": "Weather view",
+              "webpage": "Webpage view"
+            },
+            "data_description": {
+              "home": "The screen to return to after timeout",
+              "music": "The view to return to when in music mode",
+              "intent": "The view to display for default HA actions for displaying those entities",
+              "list_view": "The view to display when updating a list",
+              "timers": "The view to display for timers"
             }
           }
         }
