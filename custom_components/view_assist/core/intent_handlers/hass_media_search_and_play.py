@@ -72,6 +72,17 @@ _SUPPORTED_MEDIA_CLASSES = [
 # member, but Music Assistant results use it.
 _SLOT_MEDIA_CLASSES = ["track", "album", "artist", "playlist", "podcast", "radio"]
 
+# Values the enqueue slot may carry. The slot is left out of a plain play
+# request, which starts playback straight away.
+_SLOT_ENQUEUE_MODES = ["next", "add"]
+
+# The words spoken around the media name for each enqueue mode, in place of
+# "Playing", e.g. "Queuing [song] by [artist] to play next".
+_ENQUEUE_SPEECH: dict[str, tuple[str, str]] = {
+    "next": ("Queuing", " to play next"),
+    "add": ("Adding", " to the end of the queue"),
+}
+
 # When the request doesn't name (or imply) a specific media type, prefer
 # results in this order.
 _DEFAULT_CLASS_PRIORITY = ("track", "album", "radio", "playlist", "podcast")
@@ -130,7 +141,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
     intent_type = INTENT_MEDIA_SEARCH_AND_PLAY
     description = (
-        "Use this tool whenever the user asks to play, put on, listen to or stream specific music or audio content by name: "
+        "Use this tool whenever the user asks to play, queue, put on, listen to or stream specific music or audio content by name: "
         "a song/track, album, artist (e.g. 'music by ...'), playlist, podcast, or radio station. "
         "Examples: 'play Bohemian Rhapsody by Queen', 'put on the album Rumours', 'play some Taylor Swift', "
         "'play my workout playlist', 'play the Joe Rogan podcast', 'play BBC Radio 2'. "
@@ -143,10 +154,12 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         "'media_class' (optional) is one of track, album, artist, playlist, podcast or radio. "
         "Set it when the user says or clearly implies the type (a song is a track; a radio station is radio). "
         "If unsure, omit it and the tool infers it from the query. "
+        "'enqueue' (optional) queues the media instead of playing it now: 'next' plays it after the current item "
+        "and 'add' puts it at the end of the queue. Omit it unless the user asks to queue or add the media. "
         "'name' (optional) is the media player's entity_id, or its friendly name. "
         "Omit it if the user did not name a player or room, and the current device's player will be used. "
         "The result contains 'success' set to true if playback started, or an 'error' message otherwise. "
-        "On success, briefly confirm what is playing; if it is not a track, also say its type (album, playlist, etc.). "
+        "On success, briefly confirm what is playing or was queued; if it is not a track, also say its type (album, playlist, etc.). "
         "On error, tell the user what went wrong rather than claiming playback started."
     )
 
@@ -156,6 +169,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         return {
             vol.Required("search_query"): cv.string,
             vol.Optional("media_class"): vol.In(_SLOT_MEDIA_CLASSES),
+            vol.Optional("enqueue"): vol.In(_SLOT_ENQUEUE_MODES),
             # Optional name/area/floor slots handled by intent matcher
             vol.Optional("name"): cv.string,
             vol.Optional("area"): cv.string,
@@ -188,6 +202,16 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         if not entity_name and device_info:
             entity_name = device_info.music_player
 
+        # Get enqueue mode if provided. Queuing needs a player that keeps a queue.
+        enqueue_slot = slots.get("enqueue", {})
+        enqueue_value: str | None = enqueue_slot.get("value")
+
+        features = (
+            MediaPlayerEntityFeature.SEARCH_MEDIA | MediaPlayerEntityFeature.PLAY_MEDIA
+        )
+        if enqueue_value:
+            features |= MediaPlayerEntityFeature.MEDIA_ENQUEUE
+
         # Find matching entities
         match_constraints = intent.MatchTargetsConstraints(
             name=entity_name,
@@ -195,8 +219,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
             floor_name=None if entity_name else floor_id,
             domains={MEDIA_PLAYER_DOMAIN},
             assistant=intent_obj.assistant,
-            features=MediaPlayerEntityFeature.SEARCH_MEDIA
-            | MediaPlayerEntityFeature.PLAY_MEDIA,
+            features=features,
             single_target=True,
         )
         match_result = intent.async_match_targets(
@@ -254,15 +277,18 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
             search_query, candidates, media_class_value, intent_obj.language
         )
         _LOGGER.info("Best media match: %s", best_candidate.as_speech_dict())
+        play_data: dict[str, Any] = {
+            "entity_id": target_entity_id,
+            "media_content_id": best_candidate.media_content_id,
+            "media_content_type": best_candidate.media_content_type,
+        }
+        if enqueue_value:
+            play_data["enqueue"] = enqueue_value
         try:
             await hass.services.async_call(
                 MEDIA_PLAYER_DOMAIN,
                 SERVICE_PLAY_MEDIA,
-                {
-                    "entity_id": target_entity_id,
-                    "media_content_id": best_candidate.media_content_id,
-                    "media_content_type": best_candidate.media_content_type,
-                },
+                play_data,
                 blocking=True,
                 context=intent_obj.context,
             )
@@ -272,15 +298,14 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         # Success
         response = intent_obj.create_response()
+        verb, ending = _ENQUEUE_SPEECH.get(enqueue_value, ("Playing", ""))
         if best_candidate.media_class not in ("track"):
-            sentence = (
-                f"Playing the {best_candidate.media_class}, {best_candidate.name}"
-            )
+            sentence = f"{verb} the {best_candidate.media_class}, {best_candidate.name}"
         else:
-            sentence = f"Playing {best_candidate.name}"
+            sentence = f"{verb} {best_candidate.name}"
         if best_candidate.artist:
             sentence += f" by {best_candidate.artist}"
-        response.async_set_speech(sentence)
+        response.async_set_speech(sentence + ending)
         return response
 
     @staticmethod
