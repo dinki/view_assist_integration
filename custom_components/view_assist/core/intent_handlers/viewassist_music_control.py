@@ -15,10 +15,19 @@ built-in pause sentences.
 ViewAssistMusicFavorite presses the favorite button that Music Assistant adds to
 the device of each of its players.
 
+ViewAssistMusicWhatsNext, ViewAssistMusicTransfer, ViewAssistMusicJoin and
+ViewAssistMusicUnjoin work with Music Assistant players, because Music Assistant
+is what gives out a queue, moves it and lets players play together. Transfer and
+join take a player from the name or area slot. Without one they move the music
+to, or add, the music player of the satellite. The music is taken from the
+satellite's own player when it is playing, and otherwise from another Music
+Assistant player that is playing.
+
 Speech is written in core/custom_sentences/en/view_assist_music_control.yaml. These
 handlers set speech slots only.
 """
 
+from collections.abc import Iterable
 import logging
 from typing import Any, override
 
@@ -26,13 +35,16 @@ import voluptuous as vol
 
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
 from homeassistant.components.media_player import (
+    ATTR_GROUP_MEMBERS,
     ATTR_INPUT_SOURCE,
     ATTR_INPUT_SOURCE_LIST,
     ATTR_MEDIA_REPEAT,
     ATTR_MEDIA_SHUFFLE,
     DOMAIN as MEDIA_PLAYER_DOMAIN,
     SERVICE_CLEAR_PLAYLIST,
+    SERVICE_JOIN,
     SERVICE_SELECT_SOURCE,
+    SERVICE_UNJOIN,
     MediaPlayerEntityFeature,
     RepeatMode,
 )
@@ -47,7 +59,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er, intent
 from homeassistant.helpers.intent import Intent
@@ -63,6 +75,10 @@ SHUFFLE_OFF = "off"
 
 # Translation key of the button Music Assistant adds to each player's device
 _FAVORITE_BUTTON_KEY = "favorite_now_playing"
+
+# Actions of the Music Assistant integration
+_MUSIC_ASSISTANT_GET_QUEUE_SERVICE = "get_queue"
+_MUSIC_ASSISTANT_TRANSFER_QUEUE_SERVICE = "transfer_queue"
 
 
 def _get_player_error(
@@ -85,12 +101,21 @@ def _get_player_error(
 
 
 async def _async_call_action(
-    intent_obj: Intent, domain: str, action: str, data: dict[str, Any]
-) -> None:
+    intent_obj: Intent,
+    domain: str,
+    action: str,
+    data: dict[str, Any],
+    return_response: bool = False,
+) -> ServiceResponse:
     """Call an action for an intent, raising an intent error if it fails."""
     try:
-        await intent_obj.hass.services.async_call(
-            domain, action, data, blocking=True, context=intent_obj.context
+        return await intent_obj.hass.services.async_call(
+            domain,
+            action,
+            data,
+            blocking=True,
+            context=intent_obj.context,
+            return_response=return_response,
         )
     except HomeAssistantError as err:
         _LOGGER.error("Error calling %s.%s: %s", domain, action, err)
@@ -126,6 +151,73 @@ def _find_favorite_button(hass: HomeAssistant, entity_id: str) -> str | None:
         ):
             return entry.entity_id
     return None
+
+
+def _is_music_assistant_player(hass: HomeAssistant, entity_id: str) -> bool:
+    """Return whether a media player is a Music Assistant player."""
+    entry = er.async_get(hass).async_get(entity_id)
+    return entry is not None and entry.platform == MUSIC_ASSISTANT_DOMAIN
+
+
+def _is_playing(hass: HomeAssistant, entity_id: str | None) -> bool:
+    """Return whether a media player is playing."""
+    state = hass.states.get(entity_id) if entity_id else None
+    return state is not None and state.state == STATE_PLAYING
+
+
+def _plays_own_queue(hass: HomeAssistant, entity_id: str | None) -> bool:
+    """Return whether a Music Assistant player is playing a queue of its own.
+
+    A player that plays along with another one does not. Music Assistant lists
+    the player that the others follow first in the group.
+    """
+    if not _is_playing(hass, entity_id) or not _is_music_assistant_player(
+        hass, entity_id
+    ):
+        return False
+    members = hass.states.get(entity_id).attributes.get(ATTR_GROUP_MEMBERS) or []
+    return not members or members[0] == entity_id
+
+
+def _find_playing_player(hass: HomeAssistant, skip: Iterable[str] = ()) -> str | None:
+    """Return a Music Assistant player that is playing a queue of its own.
+
+    The players to skip are passed over.
+    """
+    return next(
+        (
+            entry.entity_id
+            for entry in er.async_get(hass).entities.values()
+            if entry.domain == MEDIA_PLAYER_DOMAIN
+            and entry.entity_id not in skip
+            and _plays_own_queue(hass, entry.entity_id)
+        ),
+        None,
+    )
+
+
+def _get_player_names(hass: HomeAssistant, entity_ids: Iterable[str]) -> str:
+    """Return the names of media players as one phrase."""
+    return " and ".join(
+        state.name if (state := hass.states.get(entity_id)) else entity_id
+        for entity_id in entity_ids
+    )
+
+
+def _get_named_players(
+    handler: IntentOverrideHandler, intent_obj: Intent
+) -> list[str] | None:
+    """Return the media players that the name or area slot refers to.
+
+    None is returned when neither slot was given. When one was given and no
+    media player matches it, the match error of Home Assistant is raised.
+    """
+    if "name" not in intent_obj.slots and "area" not in intent_obj.slots:
+        return None
+    match_result = handler.get_matched_targets(
+        intent_obj, domains={MEDIA_PLAYER_DOMAIN}
+    )
+    return [state.entity_id for state in match_result.states]
 
 
 class VAMusicShuffleIntentHandler(IntentOverrideHandler):
@@ -355,5 +447,250 @@ class VAMusicFavoriteIntentHandler(IntentOverrideHandler):
             BUTTON_DOMAIN,
             SERVICE_PRESS,
             {ATTR_ENTITY_ID: favorite_button},
+        )
+        return response
+
+
+class VAMusicWhatsNextIntentHandler(IntentOverrideHandler):
+    """Tell what plays next."""
+
+    intent_type = "ViewAssistMusicWhatsNext"
+    description = """
+        Tells which song is next in the queue of the music player of the View
+        Assist satellite. When that player is not playing, the queue of another
+        Music Assistant player that is playing is used.
+        """
+
+    @override
+    async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
+        """Tell what plays next."""
+        hass = intent_obj.hass
+
+        response = self.create_override_handler_response(intent_obj)
+        response.async_set_response_type(intent.IntentResponseType.QUERY_ANSWER)
+
+        own_player = self.get_device_info(intent_obj).music_player
+        if _is_playing(hass, own_player):
+            # Only Music Assistant gives out the queue of a player
+            if not _is_music_assistant_player(hass, own_player):
+                response.async_set_error(VAIntentResponseErrorCode.INCOMPATIBLE_DEVICE)
+                return response
+            player = own_player
+        else:
+            player = _find_playing_player(hass)
+        if player is None:
+            response.async_set_error(VAIntentResponseErrorCode.ITEM_NOT_FOUND)
+            return response
+
+        queues = await _async_call_action(
+            intent_obj,
+            MUSIC_ASSISTANT_DOMAIN,
+            _MUSIC_ASSISTANT_GET_QUEUE_SERVICE,
+            {ATTR_ENTITY_ID: player},
+            return_response=True,
+        )
+        next_item = ((queues or {}).get(player) or {}).get("next_item") or {}
+        media_item = next_item.get("media_item") or {}
+        artists = media_item.get("artists") or []
+        if title := media_item.get("name") or next_item.get("name"):
+            response.async_set_speech_slots(
+                {
+                    "title": title,
+                    "artist": artists[0].get("name") if artists else None,
+                }
+            )
+        return response
+
+
+class VAMusicTransferIntentHandler(IntentOverrideHandler):
+    """Move the music to another Music Assistant player."""
+
+    intent_type = "ViewAssistMusicTransfer"
+    description = """
+        Moves the music that is playing to another Music Assistant player. The
+        name or area slot names the player to move it to. Without them the music
+        moves to the music player of the View Assist satellite.
+        """
+
+    @property
+    @override
+    def slot_schema(self) -> dict | None:
+        """Return a slot schema."""
+        return {
+            vol.Optional("name"): cv.string,
+            vol.Optional("area"): cv.string,
+        }
+
+    @override
+    async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
+        """Move the music."""
+        hass = intent_obj.hass
+        self.async_validate_slots(intent_obj.slots)
+
+        response = self.create_override_handler_response(intent_obj)
+        own_player = self.get_device_info(intent_obj).music_player
+        named_players = _get_named_players(self, intent_obj)
+        # The response names the player only when the user did
+        target_slots: dict[str, Any] = {}
+        if named_players is None:
+            # No player named: the music moves to this device
+            if error := _get_player_error(hass, own_player):
+                response.async_set_error(error)
+                return response
+            target = own_player
+        else:
+            # Prefer a Music Assistant player among the players that match
+            target = next(
+                (
+                    player
+                    for player in named_players
+                    if _is_music_assistant_player(hass, player)
+                ),
+                named_players[0],
+            )
+            target_slots = {"target": _get_player_names(hass, [target])}
+            if error := _get_player_error(hass, target):
+                response.async_set_error(error, slots=target_slots)
+                return response
+
+        # Only Music Assistant moves a queue from one player to another
+        if not _is_music_assistant_player(hass, target):
+            response.async_set_error(
+                VAIntentResponseErrorCode.INCOMPATIBLE_DEVICE, slots=target_slots
+            )
+            return response
+
+        if own_player != target and _plays_own_queue(hass, own_player):
+            source = own_player
+        else:
+            source = _find_playing_player(hass, skip=(target,))
+        if source is None:
+            response.async_set_error(
+                VAIntentResponseErrorCode.ALREADY_EXISTS
+                if _is_playing(hass, target)
+                else VAIntentResponseErrorCode.ITEM_NOT_FOUND,
+                slots=target_slots,
+            )
+            return response
+
+        await _async_call_action(
+            intent_obj,
+            MUSIC_ASSISTANT_DOMAIN,
+            _MUSIC_ASSISTANT_TRANSFER_QUEUE_SERVICE,
+            {ATTR_ENTITY_ID: target, "source_player": source, "auto_play": True},
+        )
+        response.async_set_speech_slots(target_slots)
+        return response
+
+
+class VAMusicJoinIntentHandler(IntentOverrideHandler):
+    """Add a Music Assistant player to the music that is playing."""
+
+    intent_type = "ViewAssistMusicJoin"
+    description = """
+        Adds a Music Assistant player to the music that is playing, so that it
+        plays the same. The name or area slot names the player to add. Without
+        them the music player of the View Assist satellite is added.
+        """
+
+    @property
+    @override
+    def slot_schema(self) -> dict | None:
+        """Return a slot schema."""
+        return {
+            vol.Optional("name"): cv.string,
+            vol.Optional("area"): cv.string,
+        }
+
+    @override
+    async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
+        """Add a player to the music."""
+        hass = intent_obj.hass
+        self.async_validate_slots(intent_obj.slots)
+
+        response = self.create_override_handler_response(intent_obj)
+        own_player = self.get_device_info(intent_obj).music_player
+        named_players = _get_named_players(self, intent_obj)
+        if named_players is None:
+            # No player named: this device joins the music
+            if error := _get_player_error(hass, own_player):
+                response.async_set_error(error)
+                return response
+            candidates = [own_player]
+        else:
+            candidates = named_players
+
+        # Only Music Assistant players can play along with each other
+        members = [
+            player for player in candidates if _is_music_assistant_player(hass, player)
+        ]
+        # The response names the players only when the user did
+        target_slots: dict[str, Any] = {}
+        if named_players is not None:
+            target_slots = {"target": _get_player_names(hass, members or candidates)}
+        if not members:
+            response.async_set_error(
+                VAIntentResponseErrorCode.INCOMPATIBLE_DEVICE, slots=target_slots
+            )
+            return response
+        for member in members:
+            if error := _get_player_error(hass, member):
+                response.async_set_error(error, slots=target_slots)
+                return response
+
+        if own_player not in members and _plays_own_queue(hass, own_player):
+            leader = own_player
+        else:
+            leader = _find_playing_player(hass, skip=members)
+        if leader is None:
+            response.async_set_error(
+                VAIntentResponseErrorCode.ALREADY_EXISTS
+                if any(_is_playing(hass, member) for member in members)
+                else VAIntentResponseErrorCode.ITEM_NOT_FOUND,
+                slots=target_slots,
+            )
+            return response
+        if error := _get_player_error(hass, leader, MediaPlayerEntityFeature.GROUPING):
+            # Here it is the player that is playing that cannot be played along with
+            response.async_set_error(
+                error, slots={"target": _get_player_names(hass, [leader])}
+            )
+            return response
+
+        await _async_call_action(
+            intent_obj,
+            MEDIA_PLAYER_DOMAIN,
+            SERVICE_JOIN,
+            {ATTR_ENTITY_ID: leader, ATTR_GROUP_MEMBERS: members},
+        )
+        response.async_set_speech_slots(target_slots)
+        return response
+
+
+class VAMusicUnjoinIntentHandler(IntentOverrideHandler):
+    """Take the music player out of the group it plays in."""
+
+    intent_type = "ViewAssistMusicUnjoin"
+    description = """
+        Takes the music player of the View Assist satellite out of the group of
+        players it plays along with.
+        """
+
+    @override
+    async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
+        """Leave the group."""
+        hass = intent_obj.hass
+
+        response = self.create_override_handler_response(intent_obj)
+        player = self.get_device_info(intent_obj).music_player
+        if error := _get_player_error(hass, player, MediaPlayerEntityFeature.GROUPING):
+            response.async_set_error(error)
+            return response
+
+        await _async_call_action(
+            intent_obj,
+            MEDIA_PLAYER_DOMAIN,
+            SERVICE_UNJOIN,
+            {ATTR_ENTITY_ID: player},
         )
         return response

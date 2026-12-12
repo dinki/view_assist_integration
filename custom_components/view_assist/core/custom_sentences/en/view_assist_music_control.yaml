@@ -55,6 +55,42 @@ intents:
     data:
       - sentences:
           - "(favorite|favourite|like) [this] (song|track)"
+  ViewAssistMusicWhatsNext:
+    data:
+      - sentences:
+          - "(what's|whats|what is) [playing|up] next"
+          - "(what's|whats|what is) coming up [next]"
+          - "(what's|whats|what is) [next] in the queue"
+  ViewAssistMusicTransfer:
+    data:
+      - sentences:
+          - "(move|transfer|send|bring) [the] (music|queue|playback|song) (here|to this (room|speaker|device)) [too]"
+      - sentences:
+          - "(move|transfer|send) [the] (music|queue|playback|song) to [<the>] {area} [(speaker|device|room)]"
+      - sentences:
+          - "(move|transfer|send) [the] (music|queue|playback|song) to [<the>] {name} [(speaker|device|room)]"
+        requires_context:
+          domain: media_player
+  ViewAssistMusicJoin:
+    data:
+      - sentences:
+          - "play here too"
+          - "also play here"
+          - "play [the] music here [too]"
+          - "play here as well"
+      - sentences:
+          - "(join|add|group|sync) [<the>] {area} [(speaker|device|room)] [to [the] (group|music)]"
+      - sentences:
+          - "(join|add|group|sync) [<the>] {name} [(speaker|device|room)] [to [the] (group|music)]"
+        requires_context:
+          domain: media_player
+  ViewAssistMusicUnjoin:
+    data:
+      - sentences:
+          - "unjoin"
+          - "leave [the] group"
+          - "ungroup [this] [(room|speaker|device)]"
+          - "stop joining"
   # "Play next" would otherwise search for something called "next". The built-in
   # sentences already take "play previous" as the previous track.
   HassMediaNext:
@@ -163,4 +199,74 @@ responses:
             I could not add this song to your favorites.
         {% else %}
             Added to your favorites.
+        {% endif %}
+    ViewAssistMusicWhatsNext:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set title = slots.title if slots.title is defined else none %}
+        {% set artist = slots.artist if slots.artist is defined else none %}
+
+        {% if error == 'incompatible_device' %}
+            The music player cannot tell what is next.
+        {% elif error == 'item_not_found' %}
+            Nothing is playing right now.
+        {% elif title and artist %}
+            Coming up: {{ title }} by {{ artist }}.
+        {% elif title %}
+            Coming up: {{ title }}.
+        {% else %}
+            Nothing is queued after this.
+        {% endif %}
+    ViewAssistMusicTransfer:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set target = slots.target if slots.target is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            {{ target if target else 'The music player' }} is not available.
+        {% elif error == 'incompatible_device' %}
+            {{ target if target else 'The music player' }} cannot take over the music.
+        {% elif error == 'item_not_found' %}
+            Nothing is currently playing to move.
+        {% elif error == 'already_exists' %}
+            The music is already playing {{ 'on ' ~ target if target else 'here' }}.
+        {% elif target %}
+            Moving the music to {{ target }}.
+        {% else %}
+            Moving the music here.
+        {% endif %}
+    ViewAssistMusicJoin:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set target = slots.target if slots.target is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            {{ target if target else 'The music player' }} is not available.
+        {% elif error == 'incompatible_device' %}
+            {{ target if target else 'The music player' }} cannot play along with other players.
+        {% elif error == 'item_not_found' %}
+            Nothing is currently playing to join.
+        {% elif error == 'already_exists' %}
+            The music is already playing {{ 'on ' ~ target if target else 'here' }}.
+        {% elif target %}
+            Adding {{ target }} to the music.
+        {% else %}
+            Playing here too.
+        {% endif %}
+    ViewAssistMusicUnjoin:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support grouping.
+        {% else %}
+            Removed from the group.
         {% endif %}
