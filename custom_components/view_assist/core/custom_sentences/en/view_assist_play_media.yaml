@@ -1,0 +1,15 @@
+language: "en"
+intents:
+  HassMediaSearchAndPlay:
+    data:
+      - sentences:
+          - "(queue|cue|Q) {search_query}"
+          - "(queue|cue|Q) [the] {media_class} {search_query}"
+          - "(queue|cue|Q) {search_query} {media_class}"
+        slots:
+          enqueue: "next"
+      - sentences:
+          - "(add|append) {search_query} to [the] [end of [the]] queue"
+          - "(add|append) [the] {media_class} {search_query} [to [the] [end of [the]] queue]"
+        slots:
+          enqueue: "add"
