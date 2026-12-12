@@ -130,7 +130,9 @@ CONF_ASSIST_PROMPT = "assist_prompt"
 CONF_STATUS_ICON_SIZE = "status_icons_size"
 CONF_FONT_STYLE = "font_style"
 CONF_STATUS_ICONS = "status_icons"
+CONF_MENU = "menu"
 CONF_MENU_CONFIG = "menu_config"
+CONF_MENU_INCLUDE_MASTER = "menu_include_master"
 CONF_MENU_ITEMS = "menu_items"
 CONF_MENU_TIMEOUT = "menu_timeout"
 CONF_TIME_FORMAT = "time_format"
@@ -183,6 +185,7 @@ DEFAULT_VALUES = {
     CONF_LIST: "/view-assist/list",
     CONF_INFO: "/view-assist/info",
     CONF_CAMERA: "/view-assist/camera",
+    CONF_WEATHER: "/view-assist/weather",
     CONF_BACKGROUND_SETTINGS: {
         CONF_BACKGROUND_MODE: VABackgroundMode.DEFAULT_BACKGROUND,
         CONF_BACKGROUND: "/view_assist/dashboard/background.jpg",

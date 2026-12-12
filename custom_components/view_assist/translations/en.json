@@ -59,6 +59,7 @@
           "main_config": "Core Device Configuration",
           "dashboard_options": "Dashboard Options",
           "default_options": "Default Options",
+          "menu": "Menu",
           "developer_options": "Developer Options"
         }
       },
@@ -215,6 +216,18 @@
             }
           }
         }
+      },
+      "menu": {
+        "title": "{name} Menu",
+        "data": {
+          "menu_include_master": "Include master config menu items",
+          "menu": "Menu items"
+        },
+        "data_description": {
+          "menu_include_master": "Show the master config menu items first, followed by the items added here",
+          "menu": "Add items to the menu, each with a name, icon and action"
+        },
+        "description": "The menu is only supported by the View Assist card and will not work with the legacy views."
       },
       "developer_options": {
         "title": "{name} Developer Options",

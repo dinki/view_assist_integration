@@ -24,6 +24,8 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    ObjectSelector,
+    ObjectSelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -60,7 +62,9 @@ from .const import (
     VA_CLOCK_STYLES,
     CONF_LIST,
     CONF_MEDIAPLAYER_DEVICE,
+    CONF_MENU,
     CONF_MENU_CONFIG,
+    CONF_MENU_INCLUDE_MASTER,
     CONF_MENU_ITEMS,
     CONF_MENU_TIMEOUT,
     CONF_MIC_DEVICE,
@@ -411,6 +415,69 @@ INTEGRATION_OPTIONS_SCHEMA = vol.Schema(
 )
 
 
+CONF_MENU_ITEM_NAME = "name"
+CONF_MENU_ITEM_ICON = "icon"
+CONF_MENU_ITEM_ACTION = "action"
+CONF_MENU_ITEM_VIEW = "view"
+CONF_MENU_ITEM_ENTITY = "entity"
+
+MENU_ACTION_NAVIGATE = "navigate"
+MENU_ACTION_TOGGLE = "toggle_entity"
+
+MENU_ITEMS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_MENU): ObjectSelector(
+            ObjectSelectorConfig(
+                multiple=True,
+                label_field=CONF_MENU_ITEM_NAME,
+                fields={
+                    CONF_MENU_ITEM_NAME: {
+                        "required": True,
+                        "selector": {"text": {}},
+                    },
+                    CONF_MENU_ITEM_ICON: {
+                        "selector": {"icon": {}},
+                    },
+                    CONF_MENU_ITEM_ACTION: {
+                        "required": True,
+                        "selector": {
+                            "select": {
+                                "options": [
+                                    {
+                                        "value": MENU_ACTION_NAVIGATE,
+                                        "label": "Navigate to view",
+                                    },
+                                    {
+                                        "value": MENU_ACTION_TOGGLE,
+                                        "label": "Toggle entity",
+                                    },
+                                ],
+                                "mode": "dropdown",
+                            }
+                        },
+                    },
+                    CONF_MENU_ITEM_VIEW: {
+                        "selector": {"text": {}},
+                    },
+                    CONF_MENU_ITEM_ENTITY: {
+                        "selector": {"entity": {}},
+                    },
+                },
+            )
+        ),
+    }
+)
+
+
+def get_menu_options_schema(is_master: bool) -> vol.Schema:
+    """Return schema for menu options."""
+    if is_master:
+        return MENU_ITEMS_SCHEMA
+    return vol.Schema(
+        {vol.Optional(CONF_MENU_INCLUDE_MASTER, default=False): BooleanSelector()}
+    ).extend(MENU_ITEMS_SCHEMA.schema)
+
+
 def get_developer_options_schema(
     hass: HomeAssistant, config_entry: VAConfigEntry | None
 ) -> vol.Schema:
@@ -669,7 +736,12 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
         if self.va_type in DISPLAY_DEVICE_TYPES:
             return self.async_show_menu(
                 step_id="init",
-                menu_options=["main_config", "dashboard_options", "default_options"],
+                menu_options=[
+                    "main_config",
+                    "dashboard_options",
+                    "default_options",
+                    "menu",
+                ],
             )
         if self.va_type == VAType.MASTER_CONFIG:
             return self.async_show_menu(
@@ -678,6 +750,7 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
                     "integration_options",
                     "dashboard_options",
                     "default_options",
+                    "menu",
                     "developer_options",
                 ],
             )
@@ -809,6 +882,25 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
         # Show the form
         return self.async_show_form(
             step_id="integration_options",
+            data_schema=data_schema,
+            description_placeholders={"name": self.config_entry.title},
+        )
+
+    async def async_step_menu(self, user_input=None):
+        """Handle menu options flow."""
+
+        if user_input is not None:
+            options = self.config_entry.options | user_input
+            if CONF_MENU not in user_input:
+                options.pop(CONF_MENU, None)
+            return self.async_create_entry(data=options)
+
+        data_schema = self.add_suggested_values_to_schema(
+            get_menu_options_schema(self.va_type == VAType.MASTER_CONFIG),
+            self.config_entry.options,
+        )
+        return self.async_show_form(
+            step_id="menu",
             data_schema=data_schema,
             description_placeholders={"name": self.config_entry.title},
         )

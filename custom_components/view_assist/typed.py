@@ -154,6 +154,9 @@ class DashboardConfig:
     list_view: str | None = None
     info: str | None = None
     camera: str | None = None
+    weather: str | None = None
+    menu: list[dict[str, Any]] = field(default_factory=list)
+    menu_include_master: bool = False
     background_settings: BackgroundConfig = field(default_factory=BackgroundConfig)
     display_settings: DisplayConfig = field(default_factory=DisplayConfig)
 

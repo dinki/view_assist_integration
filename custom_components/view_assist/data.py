@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant
 from .const import (
     CONF_BACKGROUND_SETTINGS,
     CONF_DISPLAY_SETTINGS,
+    CONF_MENU,
     DEFAULT_VALUES,
     DOMAIN,
 )
@@ -21,6 +22,15 @@ from .typed import (
 
 TIMEOUT = 120
 _LOGGER = logging.getLogger(__name__)
+
+
+def _merge_menus(
+    master_items: list[dict] | None, device_items: list[dict] | None
+) -> list[dict]:
+    """Return the master menu items followed by any device items not already present."""
+    merged = list(master_items or [])
+    merged.extend(item for item in device_items or [] if item not in merged)
+    return merged
 
 
 def set_runtime_data_for_config(  # noqa: C901
@@ -136,6 +146,12 @@ def set_runtime_data_for_config(  # noqa: C901
                     type(getattr(r.dashboard, attr)),
                     str(ex),
                 )
+
+    if not is_master and r.dashboard.menu_include_master:
+        r.dashboard.menu = _merge_menus(
+            master_config_options.get(CONF_MENU),
+            config_entry.options.get(CONF_MENU),
+        )
 
     # Default options - doesn't yet handle sections
     for attr in r.default.__dict__:
