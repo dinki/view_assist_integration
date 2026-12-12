@@ -151,6 +151,8 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         "Parameters: "
         "'search_query' (required) is only the name of what to play, with no 'play' verb or player/room name, "
         "e.g. 'Bohemian Rhapsody by Queen', 'Rumours', 'music by Adele'. Keep the artist in the query using 'by'. "
+        "'artist' (optional) is only for an artist given apart from the name; the tool adds it to the query itself. "
+        "Omit it when the artist is already in the query. "
         "'media_class' (optional) is one of track, album, artist, playlist, podcast or radio. "
         "Set it when the user says or clearly implies the type (a song is a track; a radio station is radio). "
         "If unsure, omit it and the tool infers it from the query. "
@@ -170,6 +172,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         """Return a slot schema."""
         return {
             vol.Required("search_query"): cv.string,
+            vol.Optional("artist"): cv.string,
             vol.Optional("media_class"): vol.In(_SLOT_MEDIA_CLASSES),
             vol.Optional("enqueue"): vol.In(_SLOT_ENQUEUE_MODES),
             vol.Optional("radio_mode"): cv.boolean,
@@ -188,6 +191,13 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         slots = self.async_validate_slots(intent_obj.slots)
         query_slot = slots.get("query", {}) | slots.get("search_query", {})
         search_query = query_slot.get("value")
+
+        # An artist given apart from the name, e.g. "add [song] by [artist]",
+        # is put back into the query as it would be spoken
+        artist_slot = slots.get("artist", {})
+        if artist_value := artist_slot.get("value"):
+            separator = _get_artist_separator_word(intent_obj.language)
+            search_query = f"{search_query} {separator} {artist_value}"
 
         # Entity name to match
         name_slot = slots.get("name", {})

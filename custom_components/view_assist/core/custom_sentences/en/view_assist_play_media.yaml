@@ -1,4 +1,8 @@
 language: "en"
+lists:
+  artist:
+    wildcard: true
+
 intents:
   HassMediaSearchAndPlay:
     data:
@@ -11,6 +15,7 @@ intents:
       - sentences:
           - "(add|append) {search_query} to [the] [end of [the]] queue"
           - "(add|append) [the] {media_class} {search_query} [to [the] [end of [the]] queue]"
+          - "(add|append) {search_query} by {artist}"
         slots:
           enqueue: "add"
       - sentences:
