@@ -102,7 +102,12 @@ class NavigationManager(DeviceModule):
 
         # Validate path
         if not path.startswith("/"):
-            path = f"/{path}"
+            # Test if a defined view path exists in the dashboard configuration
+            if self.get_view_path(path) is not None:
+                path = self.get_view_path(path)
+            path = f"/{path.lstrip('/')}"
+        else:
+            path = f"/{path.lstrip('/')}"
 
         _LOGGER.debug(
             "Navigating: %s to path %s, mode: %s",
@@ -125,12 +130,19 @@ class NavigationManager(DeviceModule):
             ),
         )
 
+    def get_view_path(self, view: str) -> str | None:
+        """Get the path for a specific view."""
+
+        if hasattr(self._config.runtime_data.dashboard, view):
+            return getattr(self._config.runtime_data.dashboard, view)
+        return None
+
     def navigate_to_view(self, view: str, view_data: dict[str, Any] | None = None):
         """Navigate browser to a specific view."""
 
         # Attempt to get view path from config
-        if hasattr(self._config.runtime_data.dashboard, view):
-            path = getattr(self._config.runtime_data.dashboard, view)
+        if path := self.get_view_path(view):
+            pass
         else:
             dashboard = self._config.runtime_data.dashboard.dashboard
             path = f"/{dashboard.removeprefix('/').removesuffix('/')}/{view}"

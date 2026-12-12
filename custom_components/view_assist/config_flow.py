@@ -24,6 +24,8 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    ObjectSelector,
+    ObjectSelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -33,12 +35,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .assets import AssetClass, AssetsManager
-from .assets.plugins import PluginManager, REQUIRED_PLUGINS, RepositoryManager
+from .assets.plugins import REQUIRED_PLUGINS, PluginManager, RepositoryManager
 from .const import (
     CONF_ASSIST_PROMPT,
     CONF_BACKGROUND,
     CONF_BACKGROUND_MODE,
     CONF_BACKGROUND_SETTINGS,
+    CONF_CLOCK_STYLE,
     CONF_CYCLE_VIEWS,
     CONF_DASHBOARD,
     CONF_DEVELOPER_DEVICE,
@@ -51,29 +54,26 @@ from .const import (
     CONF_ENABLE_UPDATES,
     CONF_EXPERIMENTAL_OPTIONS,
     CONF_FONT_STYLE,
-    CONF_HOME,
+    CONF_IMMICH_ALBUM_NAME,
+    CONF_IMMICH_API_KEY,
+    CONF_IMMICH_SERVER_URL,
     CONF_INSTALL_CUSTOM_SENTENCES,
-    CONF_INTENT,
     CONF_INTENT_DEVICE,
-    CONF_CLOCK_STYLE,
     CONF_KEEP_TIMER_SCREEN_ON,
-    VA_CLOCK_STYLES,
-    CONF_LIST,
     CONF_MEDIAPLAYER_DEVICE,
+    CONF_MENU,
     CONF_MENU_CONFIG,
+    CONF_MENU_INCLUDE_MASTER,
+    CONF_MENU_STATUS_SETTINGS,
     CONF_MENU_ITEMS,
     CONF_MENU_TIMEOUT,
     CONF_MIC_DEVICE,
     CONF_MIC_UNMUTE,
-    CONF_MUSIC,
     CONF_MUSIC_MODE_AUTO,
     CONF_MUSIC_MODE_TIMEOUT,
     CONF_MUSICPLAYER_DEVICE,
     CONF_NAVIGATION_TRANSITION,
     CONF_ORIENTATION_SENSOR,
-    CONF_IMMICH_ALBUM_NAME,
-    CONF_IMMICH_API_KEY,
-    CONF_IMMICH_SERVER_URL,
     CONF_ROTATE_BACKGROUND_INTERVAL,
     CONF_ROTATE_BACKGROUND_LINKED_ENTITY,
     CONF_ROTATE_BACKGROUND_PATH,
@@ -81,17 +81,19 @@ from .const import (
     CONF_STATUS_ICON_SIZE,
     CONF_STATUS_ICONS,
     CONF_TIME_FORMAT,
-    CONF_TIMERS,
     CONF_USE_ANNOUNCE,
     CONF_USE_LLM_FOR_TIMER_ENHANCEMENT,
     CONF_VIEW_TIMEOUT,
+    CONF_VIEWS,
     CONF_WEATHER_ENTITY,
     DEFAULT_NAME,
     DEFAULT_TYPE,
     DEFAULT_VALUES,
     DOMAIN,
     MIN_DASHBOARD_FOR_OVERLAYS,
+    VA_CLOCK_STYLES,
     VACA_DOMAIN,
+    VIEW_CARDS,
     VAIconSizes,
 )
 from .helpers import get_available_overlays, get_master_config_entry
@@ -107,6 +109,14 @@ from .typed import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+MENU_STATUS_KEYS = (
+    CONF_STATUS_ICON_SIZE,
+    CONF_STATUS_ICONS,
+    CONF_MENU_CONFIG,
+    CONF_MENU_ITEMS,
+    CONF_MENU_TIMEOUT,
+)
 
 MASTER_FORM_DESCRIPTION = "Values here will be used when no value is set on the View Assist satellite device configuration"
 DEVICE_FORM_DESCRIPTION = (
@@ -222,14 +232,8 @@ async def get_dashboard_options_schema(
         _LOGGER.debug("No overlays available, using default options")
         overlay_options = [e.value for e in VAAssistPrompt]
 
-    BASE = {  # noqa: N806
-        vol.Optional(CONF_DASHBOARD): str,
-        vol.Optional(CONF_HOME): str,
-        vol.Optional(CONF_TIMERS): str,
-        vol.Optional(CONF_MUSIC): str,
-        vol.Optional(CONF_INTENT): str,
-        vol.Optional(CONF_LIST): str,
-    }
+    BASE = {vol.Optional(CONF_DASHBOARD): str}  # noqa: N806
+    VIEWS = {vol.Optional(key): str for key in VIEW_CARDS}  # noqa: N806
     BACKGROUND_SETTINGS = {  # noqa: N806
         vol.Optional(CONF_BACKGROUND_MODE): SelectSelector(
             SelectSelectorConfig(
@@ -248,15 +252,7 @@ async def get_dashboard_options_schema(
         vol.Optional(CONF_IMMICH_ALBUM_NAME): str,
     }
 
-    DISPLAY_SETTINGS = {  # noqa: N806
-        vol.Optional(CONF_ASSIST_PROMPT): SelectSelector(
-            SelectSelectorConfig(
-                translation_key="assist_prompt_selector",
-                options=overlay_options,
-                mode=SelectSelectorMode.DROPDOWN,
-            )
-        ),
-        vol.Optional(CONF_FONT_STYLE): str,
+    MENU_STATUS_SETTINGS = {  # noqa: N806
         vol.Optional(CONF_STATUS_ICON_SIZE): SelectSelector(
             SelectSelectorConfig(
                 translation_key="status_icons_size_selector",
@@ -290,6 +286,17 @@ async def get_dashboard_options_schema(
             )
         ),
         vol.Optional(CONF_MENU_TIMEOUT): int,
+    }
+
+    DISPLAY_SETTINGS = {  # noqa: N806
+        vol.Optional(CONF_ASSIST_PROMPT): SelectSelector(
+            SelectSelectorConfig(
+                translation_key="assist_prompt_selector",
+                options=overlay_options,
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Optional(CONF_FONT_STYLE): str,
         vol.Optional(CONF_TIME_FORMAT): SelectSelector(
             SelectSelectorConfig(
                 options=[e.value for e in VATimeFormat],
@@ -327,8 +334,14 @@ async def get_dashboard_options_schema(
     BACKGROUND_SETTINGS.update(background_extra)
 
     schema = BASE
+    schema[vol.Required(CONF_VIEWS)] = section(
+        vol.Schema(VIEWS), options=SectionConfig(collapsed=True)
+    )
     schema[vol.Required(CONF_BACKGROUND_SETTINGS)] = section(
         vol.Schema(BACKGROUND_SETTINGS), options=SectionConfig(collapsed=True)
+    )
+    schema[vol.Required(CONF_MENU_STATUS_SETTINGS)] = section(
+        vol.Schema(MENU_STATUS_SETTINGS), options=SectionConfig(collapsed=True)
     )
     schema[vol.Required(CONF_DISPLAY_SETTINGS)] = section(
         vol.Schema(DISPLAY_SETTINGS), options=SectionConfig(collapsed=True)
@@ -409,6 +422,69 @@ INTEGRATION_OPTIONS_SCHEMA = vol.Schema(
         ),
     }
 )
+
+
+CONF_MENU_ITEM_NAME = "name"
+CONF_MENU_ITEM_ICON = "icon"
+CONF_MENU_ITEM_ACTION = "action"
+CONF_MENU_ITEM_VIEW = "view"
+CONF_MENU_ITEM_ENTITY = "entity"
+
+MENU_ACTION_NAVIGATE = "navigate"
+MENU_ACTION_TOGGLE = "toggle_entity"
+
+MENU_ITEMS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_MENU): ObjectSelector(
+            ObjectSelectorConfig(
+                multiple=True,
+                label_field=CONF_MENU_ITEM_NAME,
+                fields={
+                    CONF_MENU_ITEM_NAME: {
+                        "required": True,
+                        "selector": {"text": {}},
+                    },
+                    CONF_MENU_ITEM_ICON: {
+                        "selector": {"icon": {}},
+                    },
+                    CONF_MENU_ITEM_ACTION: {
+                        "required": True,
+                        "selector": {
+                            "select": {
+                                "options": [
+                                    {
+                                        "value": MENU_ACTION_NAVIGATE,
+                                        "label": "Navigate to view",
+                                    },
+                                    {
+                                        "value": MENU_ACTION_TOGGLE,
+                                        "label": "Toggle entity",
+                                    },
+                                ],
+                                "mode": "dropdown",
+                            }
+                        },
+                    },
+                    CONF_MENU_ITEM_VIEW: {
+                        "selector": {"text": {}},
+                    },
+                    CONF_MENU_ITEM_ENTITY: {
+                        "selector": {"entity": {}},
+                    },
+                },
+            )
+        ),
+    }
+)
+
+
+def get_menu_options_schema(is_master: bool) -> vol.Schema:
+    """Return schema for menu options."""
+    if is_master:
+        return MENU_ITEMS_SCHEMA
+    return vol.Schema(
+        {vol.Optional(CONF_MENU_INCLUDE_MASTER, default=False): BooleanSelector()}
+    ).extend(MENU_ITEMS_SCHEMA.schema)
 
 
 def get_developer_options_schema(
@@ -633,7 +709,7 @@ class ViewAssistConfigFlow(ConfigFlow, domain=DOMAIN):
         """Get plugin status without letting HACS/Marketplace errors abort the flow."""
         try:
             return await repo_mgr.async_get_plugin_status(repository_id)
-        except Exception:  # noqa: BLE001
+        except Exception:
             _LOGGER.exception("Unable to get status for plugin %s", repository_id)
             return False, None
 
@@ -669,7 +745,12 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
         if self.va_type in DISPLAY_DEVICE_TYPES:
             return self.async_show_menu(
                 step_id="init",
-                menu_options=["main_config", "dashboard_options", "default_options"],
+                menu_options=[
+                    "main_config",
+                    "dashboard_options",
+                    "default_options",
+                    "menu",
+                ],
             )
         if self.va_type == VAType.MASTER_CONFIG:
             return self.async_show_menu(
@@ -678,6 +759,7 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
                     "integration_options",
                     "dashboard_options",
                     "default_options",
+                    "menu",
                     "developer_options",
                 ],
             )
@@ -728,16 +810,37 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
 
     async def async_step_dashboard_options(self, user_input=None):
         """Handle dashboard options flow."""
+        suggested = get_suggested_option_values(self.config_entry)
+        display_settings = suggested.get(CONF_DISPLAY_SETTINGS, {})
         data_schema = self.add_suggested_values_to_schema(
             await get_dashboard_options_schema(self.hass, self.config_entry),
-            get_suggested_option_values(self.config_entry),
+            suggested
+            | {
+                CONF_VIEWS: {
+                    key: suggested[key] for key in VIEW_CARDS if key in suggested
+                },
+                CONF_MENU_STATUS_SETTINGS: {
+                    key: display_settings[key]
+                    for key in MENU_STATUS_KEYS
+                    if key in display_settings
+                },
+            },
         )
 
         if user_input is not None:
-            # This is just updating the core config so update config_entry.data
+            # View options are stored flat; the section is only for the UI
+            user_input = dict(user_input)
+            views = user_input.pop(CONF_VIEWS, {})
+            user_input |= views
+            user_input[CONF_DISPLAY_SETTINGS] = user_input.get(
+                CONF_DISPLAY_SETTINGS, {}
+            ) | user_input.pop(CONF_MENU_STATUS_SETTINGS, {})
             options = self.config_entry.options | user_input
-            for o in data_schema.schema:
-                if o not in user_input:
+            for o in (*data_schema.schema, *VIEW_CARDS):
+                if o not in user_input and o not in (
+                    CONF_VIEWS,
+                    CONF_MENU_STATUS_SETTINGS,
+                ):
                     options.pop(o, None)
             return self.async_create_entry(data=options)
 
@@ -809,6 +912,25 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
         # Show the form
         return self.async_show_form(
             step_id="integration_options",
+            data_schema=data_schema,
+            description_placeholders={"name": self.config_entry.title},
+        )
+
+    async def async_step_menu(self, user_input=None):
+        """Handle menu options flow."""
+
+        if user_input is not None:
+            options = self.config_entry.options | user_input
+            if CONF_MENU not in user_input:
+                options.pop(CONF_MENU, None)
+            return self.async_create_entry(data=options)
+
+        data_schema = self.add_suggested_values_to_schema(
+            get_menu_options_schema(self.va_type == VAType.MASTER_CONFIG),
+            self.config_entry.options,
+        )
+        return self.async_show_form(
+            step_id="menu",
             data_schema=data_schema,
             description_placeholders={"name": self.config_entry.title},
         )
