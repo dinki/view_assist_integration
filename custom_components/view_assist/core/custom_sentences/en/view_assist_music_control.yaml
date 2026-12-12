@@ -55,6 +55,21 @@ intents:
     data:
       - sentences:
           - "(favorite|favourite|like) [this] (song|track)"
+  # "Play next" would otherwise search for something called "next". The built-in
+  # sentences already take "play previous" as the previous track.
+  HassMediaNext:
+    data:
+      - sentences:
+          - "play [the] next [<track>]"
+        requires_context:
+          area:
+            slot: true
+      - sentences:
+          - "play [the] next [<track>] in [<the>] {area}"
+      - sentences:
+          - "play [the] next [<track>] (on|for) [<the>] {name}"
+        requires_context:
+          domain: media_player
 
 responses:
   intents:
