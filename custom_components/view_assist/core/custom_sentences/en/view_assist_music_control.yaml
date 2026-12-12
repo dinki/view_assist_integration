@@ -91,6 +91,10 @@ intents:
           - "leave [the] group"
           - "ungroup [this] [(room|speaker|device)]"
           - "stop joining"
+  ViewAssistMusicPlayRandom:
+    data:
+      - sentences:
+          - "(play|start) [some] random (music|songs|tracks)"
   # "Play next" would otherwise search for something called "next". The built-in
   # sentences already take "play previous" as the previous track.
   HassMediaNext:
@@ -269,4 +273,19 @@ responses:
             The music player does not support grouping.
         {% else %}
             Removed from the group.
+        {% endif %}
+    ViewAssistMusicPlayRandom:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player cannot play random music.
+        {% elif error == 'item_not_found' %}
+            I could not find any tracks to play.
+        {% else %}
+            Playing a random mix.
         {% endif %}

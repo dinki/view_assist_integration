@@ -23,6 +23,9 @@ to, or add, the music player of the satellite. The music is taken from the
 satellite's own player when it is playing, and otherwise from another Music
 Assistant player that is playing.
 
+ViewAssistMusicPlayRandom replaces the queue of the satellite's music player
+with songs picked at random from the Music Assistant library.
+
 Speech is written in core/custom_sentences/en/view_assist_music_control.yaml. These
 handlers set speech slots only.
 """
@@ -77,8 +80,13 @@ SHUFFLE_OFF = "off"
 _FAVORITE_BUTTON_KEY = "favorite_now_playing"
 
 # Actions of the Music Assistant integration
+_MUSIC_ASSISTANT_GET_LIBRARY_SERVICE = "get_library"
 _MUSIC_ASSISTANT_GET_QUEUE_SERVICE = "get_queue"
+_MUSIC_ASSISTANT_PLAY_MEDIA_SERVICE = "play_media"
 _MUSIC_ASSISTANT_TRANSFER_QUEUE_SERVICE = "transfer_queue"
+
+# Number of songs that a request for random music puts in the queue
+_RANDOM_TRACK_COUNT = 25
 
 
 def _get_player_error(
@@ -157,6 +165,13 @@ def _is_music_assistant_player(hass: HomeAssistant, entity_id: str) -> bool:
     """Return whether a media player is a Music Assistant player."""
     entry = er.async_get(hass).async_get(entity_id)
     return entry is not None and entry.platform == MUSIC_ASSISTANT_DOMAIN
+
+
+def _get_music_assistant_entry_id(hass: HomeAssistant, entity_id: str) -> str | None:
+    """Return the config entry of the Music Assistant that a player belongs to."""
+    if not _is_music_assistant_player(hass, entity_id):
+        return None
+    return er.async_get(hass).async_get(entity_id).config_entry_id
 
 
 def _is_playing(hass: HomeAssistant, entity_id: str | None) -> bool:
@@ -692,5 +707,69 @@ class VAMusicUnjoinIntentHandler(IntentOverrideHandler):
             MEDIA_PLAYER_DOMAIN,
             SERVICE_UNJOIN,
             {ATTR_ENTITY_ID: player},
+        )
+        return response
+
+
+class VAMusicPlayRandomIntentHandler(IntentOverrideHandler):
+    """Play songs picked at random from the Music Assistant library."""
+
+    intent_type = "ViewAssistMusicPlayRandom"
+    description = """
+        Plays songs picked at random from the Music Assistant library on the
+        music player of the View Assist satellite. They take the place of what
+        is in its queue.
+        """
+
+    @override
+    async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
+        """Play random songs."""
+        hass = intent_obj.hass
+
+        response = self.create_override_handler_response(intent_obj)
+        player = self.get_device_info(intent_obj).music_player
+        if error := _get_player_error(
+            hass, player, MediaPlayerEntityFeature.PLAY_MEDIA
+        ):
+            response.async_set_error(error)
+            return response
+
+        # The songs come from the library of the Music Assistant of the player
+        config_entry_id = _get_music_assistant_entry_id(hass, player)
+        if config_entry_id is None:
+            response.async_set_error(VAIntentResponseErrorCode.INCOMPATIBLE_DEVICE)
+            return response
+
+        library = await _async_call_action(
+            intent_obj,
+            MUSIC_ASSISTANT_DOMAIN,
+            _MUSIC_ASSISTANT_GET_LIBRARY_SERVICE,
+            {
+                "config_entry_id": config_entry_id,
+                "media_type": "track",
+                "limit": _RANDOM_TRACK_COUNT,
+                "order_by": "random",
+            },
+            return_response=True,
+        )
+        tracks = [
+            item["uri"]
+            for item in (library or {}).get("items") or []
+            if item.get("uri")
+        ]
+        if not tracks:
+            response.async_set_error(VAIntentResponseErrorCode.ITEM_NOT_FOUND)
+            return response
+
+        await _async_call_action(
+            intent_obj,
+            MUSIC_ASSISTANT_DOMAIN,
+            _MUSIC_ASSISTANT_PLAY_MEDIA_SERVICE,
+            {
+                ATTR_ENTITY_ID: player,
+                "media_id": tracks,
+                "media_type": "track",
+                "enqueue": "replace",
+            },
         )
         return response
