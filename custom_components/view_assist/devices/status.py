@@ -112,7 +112,8 @@ class Status:
     title: str | None = None
     message: str | None = None
     message_font_size: int | None = None
-    changed_entities: list[str] | None = None
+    matched_entities: list[str] | None = None
+    intent_entities: list[str] | None = None
     list: str | None = None
     climate: str | list[str] | None = None
 
@@ -561,7 +562,8 @@ class StatusManager(DeviceModule, Status):
         self.title = ""
         self.message = ""
         self.message_font_size = ""
-        self.changed_entities = []
+        # self.matched_entities = []
+        # self.intent_entities = []
         # self.list = ""
         # self.climate = ""
         self.view_data = {}
