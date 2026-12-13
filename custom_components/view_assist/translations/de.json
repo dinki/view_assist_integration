@@ -86,7 +86,7 @@
           "home": "Startbildschirm",
           "music": "Musikansicht",
           "intent": "Intent-Ansicht",
-          "list_view": "Listenansicht",
+          "lists": "Listenansicht",
           "timers": "Timeransicht"
         },
         "data_description": {
@@ -94,7 +94,7 @@
           "home": "Der Bildschirm, zu dem nach Timeout zurückgekehrt wird",
           "music": "Die Ansicht, zu der im Musikmodus zurückgekehrt wird",
           "intent": "Die Ansicht, die für Standard-HA-Aktionen zur Anzeige dieser Entitäten verwendet wird",
-          "list_view": "Die Ansicht, die beim Aktualisieren einer Liste angezeigt wird",
+          "lists": "Die Ansicht, die beim Aktualisieren einer Liste angezeigt wird",
           "timers": "Die Ansicht, die für Timer angezeigt wird"
         },
         "sections": {

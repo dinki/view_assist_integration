@@ -151,7 +151,7 @@ class DashboardConfig:
     timers: str | None = None
     music: str | None = None
     intent: str | None = None
-    list_view: str | None = None
+    lists: str | None = None
     info: str | None = None
     camera: str | None = None
     weather: str | None = None

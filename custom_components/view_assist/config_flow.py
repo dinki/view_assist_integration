@@ -521,7 +521,7 @@ class ViewAssistConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for View Assist."""
 
     VERSION = 1
-    MINOR_VERSION = 6
+    MINOR_VERSION = 8
 
     @staticmethod
     @callback
