@@ -1,17 +1,19 @@
 language: "en"
 intents:
-  HassGetState:
+  ViewAssistLocatePerson:
     data:
       - sentences:
-          - "(locate | map | where is | where's) [my] {name}"
+          - "<where_is> [<the>|my] {personname}"
+          - "where can I find [<the>] {personname}"
+          - "(locate|map) [my] {personname}"
 
 lists:
-  name:
+  personname:
     wildcard: true
 
 responses:
   intents:
-    HassGetState:
+    ViewAssistLocatePerson:
       default: >
         {% if slots.found %}
         {% if slots.away %}{{ slots.name }} is away.{% else %}{{ slots.name }} is at {{ slots.location }}.{% endif %}
