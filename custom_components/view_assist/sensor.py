@@ -192,7 +192,7 @@ class ViewAssistSensor(SensorEntity):
             attrs["title"] = sm.title
             attrs["message"] = sm.message
             attrs["message_font_size"] = sm.message_font_size
-            attrs["intent_entities"] = sm.changed_entities
+            attrs["intent_entities"] = sm.intent_entities
             attrs["list"] = sm.list
             attrs["climate"] = sm.climate
 

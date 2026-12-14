@@ -15,6 +15,7 @@ from .const import (
     CONF_FONT_STYLE,
     CONF_HIDE_HEADER,
     CONF_HIDE_SIDEBAR,
+    CONF_LIST,
     CONF_MIC_TYPE,
     CONF_MIC_UNMUTE,
     CONF_MUSIC_MODE_AUTO,
@@ -139,9 +140,15 @@ async def async_migrate_view_assist_config_entry(
                 "on" if new_options.get(CONF_MUSIC_MODE_AUTO) else "off"
             )
 
-    if entry.minor_version < 6:
+    if entry.minor_version < 8:
+        # List view option renamed, via a briefly used "list", to "lists"
+        for old_key in ("list_view", "list"):
+            if old_key in new_options:
+                new_options[CONF_LIST] = new_options.pop(old_key)
+
+    if entry.minor_version < 8:
         hass.config_entries.async_update_entry(
-            entry, options=new_options, minor_version=6, version=1
+            entry, options=new_options, minor_version=8, version=1
         )
 
         _LOGGER.debug(

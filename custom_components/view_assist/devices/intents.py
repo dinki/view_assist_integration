@@ -187,8 +187,11 @@ class DeviceIntentsHandler(DeviceModule):
             "processed_locally": True,
         }
 
+        # Add view data to each response
+        payload["view_data"] = view_data or {}
+
         if response is not None:
-            payload["changed_entities"] = (
+            payload["view_data"]["matched_entities"] = (
                 [
                     target.id
                     for target in response.success_results
@@ -196,18 +199,9 @@ class DeviceIntentsHandler(DeviceModule):
                 ],
             )
 
-        # Add view data to each response
-        payload["view_data"] = view_data or {}
-
-        entity_cards = []
-
         with contextlib.suppress(Exception):
-            entity_cards = self.build_entity_cards(
-                payload["result"]["data"]["data"] or {}
-            )
-
-        if entity_cards := self.build_entity_cards(view_data or {}):
-            payload["view_data"]["changed_entities"] = entity_cards or None
+            entity_cards = self.build_entity_cards(response.success_results or [])
+            payload["view_data"]["intent_entities"] = entity_cards
 
         payload["source"] = "intent handler"
 
@@ -258,7 +252,9 @@ class DeviceIntentsHandler(DeviceModule):
         nm = NavigationManager.get(self._hass, self._config)
         nm.browser_navigate(path=path)
 
-    def build_entity_cards(self, data: dict[str, Any]) -> list[dict[str, Any]]:
+    def build_entity_cards(
+        self, targets: list[intent.IntentResponseTarget]
+    ) -> list[dict[str, Any]]:
         """Build entity cards based on the provided data."""
         prefixes = (
             "light",
@@ -271,17 +267,17 @@ class DeviceIntentsHandler(DeviceModule):
 
         entity_cards: list[dict[str, Any]] = []
 
-        if data.get("success"):
+        if targets:
             # Establish changes
             entity_cards = [
                 {
-                    "type": "custom:button-card",
-                    "entity": entity.get("id"),
+                    "type": "button",
+                    "entity": target.id,
                     "tap_action": {"action": "toggle"},
                     "double_tap_action": {"action": "more-info"},
                 }
-                for entity in data["success"]
-                if str(entity.get("id", "")).startswith(prefixes)
+                for target in targets
+                if str(target.id).startswith(prefixes)
             ]
 
         return entity_cards

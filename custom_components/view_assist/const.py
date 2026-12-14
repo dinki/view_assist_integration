@@ -109,7 +109,7 @@ CONF_DASHBOARD = "dashboard"
 CONF_HOME = "home"
 CONF_TIMERS = "timers"
 CONF_INTENT = "intent"
-CONF_LIST = "list_view"
+CONF_LIST = "lists"
 CONF_INFO = "info"
 CONF_MUSIC = "music"
 CONF_CLIMATE = "thermostat"
@@ -345,7 +345,7 @@ INTENT_TO_VIEW_MAPPING = {
         "ViewAssistWeatherForecast",
         "ViewAssistWeatherRain",
     ],
-    "list": [
+    CONF_LIST: [
         "get_items",
         "HassShoppingListAddItem",
         "HassShoppingListCompleteItem",
@@ -357,8 +357,14 @@ INTENT_TO_VIEW_MAPPING = {
         "ViewAssistShowAllList",
         "ViewAssistReadRestList",
     ],
-    "calendar": ["ViewAssistShowCalendar"],
-    "info": ["info", "HassBroadcast", "VAWhatDidYouSay", "AIResponse", "web_search_call"],
-    "intent": ["HassTurnOn", "HassTurnOff"],
-    "camera": ["ViewAssistDisplayCamera"],
+    CONF_CALENDAR: ["ViewAssistShowCalendar"],
+    CONF_INFO: [
+        "info",
+        "HassBroadcast",
+        "VAWhatDidYouSay",
+        "AIResponse",
+        "web_search_call",
+    ],
+    CONF_INTENT: ["HassTurnOn", "HassTurnOff"],
+    CONF_CAMERA: ["ViewAssistDisplayCamera"],
 }

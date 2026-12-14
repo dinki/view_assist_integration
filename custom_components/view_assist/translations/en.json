@@ -173,7 +173,7 @@
               "info": "Info view",
               "infopic": "Info picture view",
               "intent": "Intent view",
-              "list_view": "List view",
+              "lists": "List view",
               "locate": "Locate view",
               "music": "Music view",
               "sports": "Sports view",
@@ -186,7 +186,7 @@
               "home": "The screen to return to after timeout",
               "music": "The view to return to when in music mode",
               "intent": "The view to display for default HA actions for displaying those entities",
-              "list_view": "The view to display when updating a list",
+              "lists": "The view to display when updating a list",
               "timers": "The view to display for timers"
             }
           }
