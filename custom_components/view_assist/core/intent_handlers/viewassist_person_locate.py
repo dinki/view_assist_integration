@@ -5,17 +5,19 @@ Overrides HassGetState, but only for locate phrases that name a person entity.
 Everything else is passed on to the original Home Assistant handler.
 """
 
+from datetime import datetime
 import logging
 import re
-from datetime import datetime
 from typing import override
 
-from homeassistant.core import State, HomeAssistant
+import voluptuous as vol
+
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.intent import Intent
 from homeassistant.util import dt as dt_util
 
-from ...const import DOMAIN  # noqa: TID252
+from ...const import DEFAULT_DASHBOARD, DOMAIN  # noqa: TID252
 from . import IntentOverrideHandler, IntentOverrideResponse
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,7 +27,6 @@ LOCATE_PATTERN = re.compile(r"^\s*(locate|map|where is|where's)\b", re.IGNORECAS
 # Fixed for now. Becomes a master config setting later.
 LOCATE_MAP_MODE = "dark"
 LOCATE_VIEW = "locate"
-DEFAULT_DASHBOARD = "/view-assist"
 UNAVAILABLE_STATES = ("unknown", "unavailable", "None")
 
 
@@ -104,7 +105,7 @@ def _location(hass: HomeAssistant, state: State) -> tuple[bool, str, str | None]
 class VALocatePersonIntentHandler(IntentOverrideHandler):
     """Show a person's location, or pass the intent on to the built-in handler."""
 
-    intent_type = "HassGetState"
+    intent_type = "ViewAssistLocatePerson"
     description = """
         Overrides the built-in state query only for locate commands, such as
         'where is Sarah', that name a person. Shows the person's location on the
@@ -115,13 +116,15 @@ class VALocatePersonIntentHandler(IntentOverrideHandler):
     @override
     def slot_schema(self) -> dict | None:
         """Return a slot schema. The built-in slots are used as they are."""
-        return None
+        return {
+            vol.Required("personname"): str,
+        }
 
     @override
     async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
         """Locate the person, or pass the intent on."""
         hass = intent_obj.hass
-        spoken_name = (intent_obj.slots.get("name") or {}).get("value") or ""
+        spoken_name = (intent_obj.slots.get("personname") or {}).get("value") or ""
         command = intent_obj.text_input or ""
 
         response = self.create_override_handler_response(intent_obj)
