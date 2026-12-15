@@ -60,3 +60,13 @@ intents:
           domain: media_player
         slots:
           media_class: "playlist"
+      - sentences:
+          - "play [the] album {search_query} [in [<the>] {area}]"
+        slots:
+          media_class: "album"
+      - sentences:
+          - "play [the] album {search_query} on [<the>] {name} [in [<the>] {area}]"
+        requires_context:
+          domain: media_player
+        slots:
+          media_class: "album"
