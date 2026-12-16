@@ -332,7 +332,9 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
     @staticmethod
     def _parse_search_query(
-        search_query: str, language: str | None = None
+        search_query: str,
+        language: str | None = None,
+        requested_class: str | None = None,
     ) -> tuple[str, str | None, str | None]:
         """Break a search phrase into (title_term, artist_term, inferred_media_class).
 
@@ -341,6 +343,8 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         album by [artist]", "[podcast] podcast", "music by [artist]" and
         "[radio station]". The word equivalent to "by" is looked up for the
         given language (see `_ARTIST_SEPARATOR_WORDS`), defaulting to "by".
+        When the request names another media class, as in "the song Music by
+        [artist]", "music by [artist]" is a title and not an artist search.
         """
         text = search_query.strip()
 
@@ -361,7 +365,9 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         # "[some] music by [artist]" or "[some] songs by [artist]" -> artist
         # search, term is the artist name
-        if (music_by_match := music_by_re.match(text)) is not None:
+        if (requested_class or "artist") == "artist" and (
+            music_by_match := music_by_re.match(text)
+        ) is not None:
             artist_term = music_by_match.group("artist").strip().lower()
             return artist_term, artist_term, "artist"
 
@@ -439,7 +445,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         """
 
         title_term, artist_term, inferred_class = self._parse_search_query(
-            search_query, intent_obj.language
+            search_query, intent_obj.language, media_class
         )
 
         search_data: dict[str, Any] = {
@@ -567,7 +573,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
             return candidates[0]
 
         title_term, artist_term, inferred_class = self._parse_search_query(
-            search_query, language
+            search_query, language, media_class
         )
 
         requested_class = (media_class or inferred_class or "").lower()
