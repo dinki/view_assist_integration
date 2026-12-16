@@ -19,6 +19,22 @@ intents:
         slots:
           enqueue: "add"
       - sentences:
+          - "(queue|cue|Q) {search_query} on [<the>] {name} [in [<the>] {area}]"
+          - "(queue|cue|Q) [the] {media_class} {search_query} on [<the>] {name} [in [<the>] {area}]"
+          - "(queue|cue|Q) {search_query} {media_class} on [<the>] {name} [in [<the>] {area}]"
+        requires_context:
+          domain: media_player
+        slots:
+          enqueue: "next"
+      - sentences:
+          - "(add|append) {search_query} to [the] [end of [the]] queue on [<the>] {name} [in [<the>] {area}]"
+          - "(add|append) [the] {media_class} {search_query} [to [the] [end of [the]] queue] on [<the>] {name} [in [<the>] {area}]"
+          - "(add|append) {search_query} by {artist} on [<the>] {name} [in [<the>] {area}]"
+        requires_context:
+          domain: media_player
+        slots:
+          enqueue: "add"
+      - sentences:
           - "(play|start) [a] radio [mode] (based on|for|from) {search_query} [in [<the>] {area}]"
         slots:
           radio_mode: true
