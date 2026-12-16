@@ -9,12 +9,14 @@ intents:
       - sentences:
           - "shuffle on"
           - "(turn on|enable) shuffle"
+          - "turn shuffle on"
           - "shuffle [[my|the] (music|songs)]"
         slots:
           shuffle_setting: "on"
       - sentences:
           - "shuffle off"
           - "(turn off|disable) shuffle"
+          - "turn shuffle off"
           - "stop shuffling"
         slots:
           shuffle_setting: "off"
@@ -23,6 +25,7 @@ intents:
       - sentences:
           - "repeat off"
           - "(turn off|disable) repeat"
+          - "turn repeat off"
           - "stop repeating"
         slots:
           repeat_mode: "off"
@@ -41,7 +44,7 @@ intents:
   ViewAssistMusicClearQueue:
     data:
       - sentences:
-          - "(clear|empty) [the] queue"
+          - "(clear|empty) [the|my] queue"
   ViewAssistMusicStop:
     data:
       - sentences:
@@ -61,6 +64,9 @@ intents:
           - "(what's|whats|what is) [playing|up] next"
           - "(what's|whats|what is) coming up [next]"
           - "(what's|whats|what is) [next] in the queue"
+          - "(what's|whats|what is) the next (song|track)"
+          - "(what|which) (song|track) (is|comes|plays) next"
+          - "what (comes|plays) next"
   ViewAssistMusicTransfer:
     data:
       - sentences:
