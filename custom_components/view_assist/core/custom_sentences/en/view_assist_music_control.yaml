@@ -9,7 +9,7 @@ intents:
       - sentences:
           - "shuffle on"
           - "(turn on|enable) shuffle"
-          - "shuffle [[my] (music|songs)]"
+          - "shuffle [[my|the] (music|songs)]"
         slots:
           shuffle_setting: "on"
       - sentences:
