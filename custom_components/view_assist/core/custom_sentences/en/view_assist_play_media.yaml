@@ -52,10 +52,12 @@ intents:
           media_class: "artist"
       - sentences:
           - "start [the] {search_query} playlist [in [<the>] {area}]"
+          - "start [the] playlist {search_query} [in [<the>] {area}]"
         slots:
           media_class: "playlist"
       - sentences:
           - "start [the] {search_query} playlist on [<the>] {name} [in [<the>] {area}]"
+          - "start [the] playlist {search_query} on [<the>] {name} [in [<the>] {area}]"
         requires_context:
           domain: media_player
         slots:
