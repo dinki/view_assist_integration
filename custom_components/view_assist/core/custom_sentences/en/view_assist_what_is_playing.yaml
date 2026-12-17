@@ -13,6 +13,7 @@ intents:
       - sentences:
           - "<what_is> [<the>] (song|music|track) [that is|that's] [<currently>] playing"
           - "<what_is> [<currently>] playing"
+          - "<what_is> playing (now|<currently>)"
           - "<what_is> this [(song|track)]"
           - "(what|which) (song|track|music) is (this|[<currently>] playing)"
           - "(who's|who is) (singing|playing) [this|<the> (song|track|music)]"
@@ -33,6 +34,8 @@ responses:
         {#- TRANSLATE: success. Say what is playing. Keep the {{ }} parts unchanged. -#}
         Currently playing {{ state.attributes.media_title | default('something', true) }}
         {%- if state.attributes.media_artist %} by {{ state.attributes.media_artist }}{% endif -%}
+        {#- TRANSLATE: only said when the album is known. Keep the {{ }} part. -#}
+        {%- if state.attributes.media_album_name %} from the album {{ state.attributes.media_album_name }}{% endif -%}
         {#- TRANSLATE: only said when the user asked about a room, e.g. "in the kitchen". Keep the {{ }} part. -#}
         {%- if slots is defined and slots.area is defined and slots.area %} in the {{ slots.area }}{% endif -%}
         {%- else -%}

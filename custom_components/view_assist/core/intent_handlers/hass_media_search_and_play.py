@@ -72,6 +72,17 @@ _SUPPORTED_MEDIA_CLASSES = [
 # member, but Music Assistant results use it.
 _SLOT_MEDIA_CLASSES = ["track", "album", "artist", "playlist", "podcast", "radio"]
 
+# Values the enqueue slot may carry. The slot is left out of a plain play
+# request, which starts playback straight away.
+_SLOT_ENQUEUE_MODES = ["next", "add"]
+
+# The words spoken around the media name for each enqueue mode, in place of
+# "Playing", e.g. "Queuing [song] by [artist] to play next".
+_ENQUEUE_SPEECH: dict[str, tuple[str, str]] = {
+    "next": ("Queuing", " to play next"),
+    "add": ("Adding", " to the end of the queue"),
+}
+
 # When the request doesn't name (or imply) a specific media type, prefer
 # results in this order.
 _DEFAULT_CLASS_PRIORITY = ("track", "album", "radio", "playlist", "podcast")
@@ -130,7 +141,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
     intent_type = INTENT_MEDIA_SEARCH_AND_PLAY
     description = (
-        "Use this tool whenever the user asks to play, put on, listen to or stream specific music or audio content by name: "
+        "Use this tool whenever the user asks to play, queue, put on, listen to or stream specific music or audio content by name: "
         "a song/track, album, artist (e.g. 'music by ...'), playlist, podcast, or radio station. "
         "Examples: 'play Bohemian Rhapsody by Queen', 'put on the album Rumours', 'play some Taylor Swift', "
         "'play my workout playlist', 'play the Joe Rogan podcast', 'play BBC Radio 2'. "
@@ -140,13 +151,19 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         "Parameters: "
         "'search_query' (required) is only the name of what to play, with no 'play' verb or player/room name, "
         "e.g. 'Bohemian Rhapsody by Queen', 'Rumours', 'music by Adele'. Keep the artist in the query using 'by'. "
+        "'artist' (optional) is only for an artist given apart from the name; the tool adds it to the query itself. "
+        "Omit it when the artist is already in the query. "
         "'media_class' (optional) is one of track, album, artist, playlist, podcast or radio. "
         "Set it when the user says or clearly implies the type (a song is a track; a radio station is radio). "
         "If unsure, omit it and the tool infers it from the query. "
+        "'enqueue' (optional) queues the media instead of playing it now: 'next' plays it after the current item "
+        "and 'add' puts it at the end of the queue. Omit it unless the user asks to queue or add the media. "
+        "'radio_mode' (optional) set to true starts a radio of similar music based on the match, "
+        "e.g. 'start a radio based on Queen'. Only Music Assistant players have a radio mode. "
         "'name' (optional) is the media player's entity_id, or its friendly name. "
         "Omit it if the user did not name a player or room, and the current device's player will be used. "
         "The result contains 'success' set to true if playback started, or an 'error' message otherwise. "
-        "On success, briefly confirm what is playing; if it is not a track, also say its type (album, playlist, etc.). "
+        "On success, briefly confirm what is playing or was queued; if it is not a track, also say its type (album, playlist, etc.). "
         "On error, tell the user what went wrong rather than claiming playback started."
     )
 
@@ -155,7 +172,10 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         """Return a slot schema."""
         return {
             vol.Required("search_query"): cv.string,
+            vol.Optional("artist"): cv.string,
             vol.Optional("media_class"): vol.In(_SLOT_MEDIA_CLASSES),
+            vol.Optional("enqueue"): vol.In(_SLOT_ENQUEUE_MODES),
+            vol.Optional("radio_mode"): cv.boolean,
             # Optional name/area/floor slots handled by intent matcher
             vol.Optional("name"): cv.string,
             vol.Optional("area"): cv.string,
@@ -171,6 +191,13 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         slots = self.async_validate_slots(intent_obj.slots)
         query_slot = slots.get("query", {}) | slots.get("search_query", {})
         search_query = query_slot.get("value")
+
+        # An artist given apart from the name, e.g. "add [song] by [artist]",
+        # is put back into the query as it would be spoken
+        artist_slot = slots.get("artist", {})
+        if artist_value := artist_slot.get("value"):
+            separator = _get_artist_separator_word(intent_obj.language)
+            search_query = f"{search_query} {separator} {artist_value}"
 
         # Entity name to match
         name_slot = slots.get("name", {})
@@ -188,6 +215,16 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         if not entity_name and device_info:
             entity_name = device_info.music_player
 
+        # Get enqueue mode if provided. Queuing needs a player that keeps a queue.
+        enqueue_slot = slots.get("enqueue", {})
+        enqueue_value: str | None = enqueue_slot.get("value")
+
+        features = (
+            MediaPlayerEntityFeature.SEARCH_MEDIA | MediaPlayerEntityFeature.PLAY_MEDIA
+        )
+        if enqueue_value:
+            features |= MediaPlayerEntityFeature.MEDIA_ENQUEUE
+
         # Find matching entities
         match_constraints = intent.MatchTargetsConstraints(
             name=entity_name,
@@ -195,8 +232,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
             floor_name=None if entity_name else floor_id,
             domains={MEDIA_PLAYER_DOMAIN},
             assistant=intent_obj.assistant,
-            features=MediaPlayerEntityFeature.SEARCH_MEDIA
-            | MediaPlayerEntityFeature.PLAY_MEDIA,
+            features=features,
             single_target=True,
         )
         match_result = intent.async_match_targets(
@@ -254,15 +290,24 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
             search_query, candidates, media_class_value, intent_obj.language
         )
         _LOGGER.info("Best media match: %s", best_candidate.as_speech_dict())
+        play_data: dict[str, Any] = {
+            "entity_id": target_entity_id,
+            "media_content_id": best_candidate.media_content_id,
+            "media_content_type": best_candidate.media_content_type,
+        }
+        if enqueue_value:
+            play_data["enqueue"] = enqueue_value
+        # Get radio mode if provided. It is a Music Assistant feature, so any
+        # other player plays the match itself.
+        radio_mode_slot = slots.get("radio_mode", {})
+        radio_mode = bool(radio_mode_slot.get("value") and config_entry_id)
+        if radio_mode:
+            play_data["extra"] = {"radio_mode": True}
         try:
             await hass.services.async_call(
                 MEDIA_PLAYER_DOMAIN,
                 SERVICE_PLAY_MEDIA,
-                {
-                    "entity_id": target_entity_id,
-                    "media_content_id": best_candidate.media_content_id,
-                    "media_content_type": best_candidate.media_content_type,
-                },
+                play_data,
                 blocking=True,
                 context=intent_obj.context,
             )
@@ -272,20 +317,24 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         # Success
         response = intent_obj.create_response()
-        if best_candidate.media_class not in ("track"):
-            sentence = (
-                f"Playing the {best_candidate.media_class}, {best_candidate.name}"
-            )
+        if radio_mode:
+            verb, ending = "Starting a radio based on", ""
         else:
-            sentence = f"Playing {best_candidate.name}"
+            verb, ending = _ENQUEUE_SPEECH.get(enqueue_value, ("Playing", ""))
+        if best_candidate.media_class not in ("track"):
+            sentence = f"{verb} the {best_candidate.media_class}, {best_candidate.name}"
+        else:
+            sentence = f"{verb} {best_candidate.name}"
         if best_candidate.artist:
             sentence += f" by {best_candidate.artist}"
-        response.async_set_speech(sentence)
+        response.async_set_speech(sentence + ending)
         return response
 
     @staticmethod
     def _parse_search_query(
-        search_query: str, language: str | None = None
+        search_query: str,
+        language: str | None = None,
+        requested_class: str | None = None,
     ) -> tuple[str, str | None, str | None]:
         """Break a search phrase into (title_term, artist_term, inferred_media_class).
 
@@ -294,6 +343,8 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         album by [artist]", "[podcast] podcast", "music by [artist]" and
         "[radio station]". The word equivalent to "by" is looked up for the
         given language (see `_ARTIST_SEPARATOR_WORDS`), defaulting to "by".
+        When the request names another media class, as in "the song Music by
+        [artist]", "music by [artist]" is a title and not an artist search.
         """
         text = search_query.strip()
 
@@ -305,14 +356,18 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         separator = re.escape(_get_artist_separator_word(language))
         music_by_re = re.compile(
-            rf"^music\s+{separator}\s+(?P<artist>.+)$", re.IGNORECASE
+            rf"^(?:some|(?:some\s+)?(?:music|songs))\s+{separator}\s+(?P<artist>.+)$",
+            re.IGNORECASE,
         )
         by_artist_re = re.compile(
             rf"^(?P<title>.+?)\s+{separator}\s+(?P<artist>.+)$", re.IGNORECASE
         )
 
-        # "music by [artist]" -> artist search, term is the artist name
-        if (music_by_match := music_by_re.match(text)) is not None:
+        # "[some] music by [artist]", "[some] songs by [artist]" or "some by
+        # [artist]" -> artist search, term is the artist name
+        if (requested_class or "artist") == "artist" and (
+            music_by_match := music_by_re.match(text)
+        ) is not None:
             artist_term = music_by_match.group("artist").strip().lower()
             return artist_term, artist_term, "artist"
 
@@ -390,7 +445,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
         """
 
         title_term, artist_term, inferred_class = self._parse_search_query(
-            search_query, intent_obj.language
+            search_query, intent_obj.language, media_class
         )
 
         search_data: dict[str, Any] = {
@@ -518,7 +573,7 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
             return candidates[0]
 
         title_term, artist_term, inferred_class = self._parse_search_query(
-            search_query, language
+            search_query, language, media_class
         )
 
         requested_class = (media_class or inferred_class or "").lower()

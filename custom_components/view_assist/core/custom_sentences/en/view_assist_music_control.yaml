@@ -1,0 +1,297 @@
+language: "en"
+lists:
+  source:
+    wildcard: true
+
+intents:
+  ViewAssistMusicShuffle:
+    data:
+      - sentences:
+          - "shuffle on"
+          - "(turn on|enable) shuffle"
+          - "turn shuffle on"
+          - "shuffle [[my|the] (music|songs)]"
+        slots:
+          shuffle_setting: "on"
+      - sentences:
+          - "shuffle off"
+          - "(turn off|disable) shuffle"
+          - "turn shuffle off"
+          - "stop shuffling"
+        slots:
+          shuffle_setting: "off"
+  ViewAssistMusicRepeat:
+    data:
+      - sentences:
+          - "repeat off"
+          - "(turn off|disable) repeat"
+          - "turn repeat off"
+          - "stop repeating"
+        slots:
+          repeat_mode: "off"
+      - sentences:
+          - "repeat one"
+          - "repeat (this|the) (song|track)"
+        slots:
+          repeat_mode: "one"
+      - sentences:
+          - "repeat all"
+          - "repeat everything"
+          - "repeat (this|the) album"
+          - "repeat the (queue|playlist)"
+        slots:
+          repeat_mode: "all"
+  ViewAssistMusicClearQueue:
+    data:
+      - sentences:
+          - "(clear|empty) [the|my] queue"
+  ViewAssistMusicStop:
+    data:
+      - sentences:
+          - "stop [playing] [the] (music|playback)"
+          - "stop playing"
+  ViewAssistMusicSelectSource:
+    data:
+      - sentences:
+          - "(set|change|switch) [the] source to [the] {source}"
+  ViewAssistMusicFavorite:
+    data:
+      - sentences:
+          - "(favorite|favourite|like) [this] (song|track)"
+  ViewAssistMusicWhatsNext:
+    data:
+      - sentences:
+          - "(what's|whats|what is) [playing|up] next"
+          - "(what's|whats|what is) coming up [next]"
+          - "(what's|whats|what is) [next] in the queue"
+          - "(what's|whats|what is) the next (song|track)"
+          - "(what|which) (song|track) (is|comes|plays) next"
+          - "what (comes|plays) next"
+  ViewAssistMusicTransfer:
+    data:
+      - sentences:
+          - "(move|transfer|send|bring) [the] (music|queue|playback|song) (here|to this (room|speaker|device)) [too]"
+      - sentences:
+          - "(move|transfer|send) [the] (music|queue|playback|song) to [<the>] {area} [(speaker|device|room)]"
+      - sentences:
+          - "(move|transfer|send) [the] (music|queue|playback|song) to [<the>] {name} [(speaker|device|room)]"
+        requires_context:
+          domain: media_player
+  ViewAssistMusicJoin:
+    data:
+      - sentences:
+          - "play here too"
+          - "also play here"
+          - "play [the] music here [too]"
+          - "play here as well"
+      - sentences:
+          - "(join|add|group|sync) [<the>] {area} [(speaker|device|room)] [to [the] (group|music)]"
+      - sentences:
+          - "(join|add|group|sync) [<the>] {name} [(speaker|device|room)] [to [the] (group|music)]"
+        requires_context:
+          domain: media_player
+  ViewAssistMusicUnjoin:
+    data:
+      - sentences:
+          - "unjoin"
+          - "leave [the] group"
+          - "ungroup [this] [(room|speaker|device)]"
+          - "stop joining"
+  ViewAssistMusicPlayRandom:
+    data:
+      - sentences:
+          - "(play|start) [some] random (music|songs|tracks)"
+  # "Play next" would otherwise search for something called "next". The built-in
+  # sentences already take "play previous" as the previous track.
+  HassMediaNext:
+    data:
+      - sentences:
+          - "play [the] next [<track>]"
+        requires_context:
+          area:
+            slot: true
+      - sentences:
+          - "play [the] next [<track>] in [<the>] {area}"
+      - sentences:
+          - "play [the] next [<track>] (on|for) [<the>] {name}"
+        requires_context:
+          domain: media_player
+
+responses:
+  intents:
+    ViewAssistMusicShuffle:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set shuffle_setting = slots.shuffle_setting if slots.shuffle_setting is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support shuffle.
+        {% elif shuffle_setting == 'on' %}
+            Shuffle on.
+        {% else %}
+            Shuffle off.
+        {% endif %}
+    ViewAssistMusicRepeat:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set repeat_mode = slots.repeat_mode if slots.repeat_mode is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support repeat.
+        {% elif repeat_mode == 'one' %}
+            Repeating this track.
+        {% elif repeat_mode == 'all' %}
+            Repeating the queue.
+        {% else %}
+            Repeat off.
+        {% endif %}
+    ViewAssistMusicClearQueue:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support clearing the queue.
+        {% else %}
+            Queue cleared.
+        {% endif %}
+    ViewAssistMusicStop:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player cannot be stopped.
+        {% else %}
+            Stopped.
+        {% endif %}
+    ViewAssistMusicSelectSource:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set source = slots.source if slots.source is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support changing the source.
+        {% elif error == 'item_not_found' %}
+            I could not find a source named {{ source }}.
+        {% else %}
+            Source set to {{ source }}.
+        {% endif %}
+    ViewAssistMusicFavorite:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'item_not_found' %}
+            Nothing is playing right now.
+        {% elif error == 'incompatible_device' %}
+            I could not add this song to your favorites.
+        {% else %}
+            Added to your favorites.
+        {% endif %}
+    ViewAssistMusicWhatsNext:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set title = slots.title if slots.title is defined else none %}
+        {% set artist = slots.artist if slots.artist is defined else none %}
+
+        {% if error == 'incompatible_device' %}
+            The music player cannot tell what is next.
+        {% elif error == 'item_not_found' %}
+            Nothing is playing right now.
+        {% elif title and artist %}
+            Coming up: {{ title }} by {{ artist }}.
+        {% elif title %}
+            Coming up: {{ title }}.
+        {% else %}
+            Nothing is queued after this.
+        {% endif %}
+    ViewAssistMusicTransfer:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set target = slots.target if slots.target is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            {{ target if target else 'The music player' }} is not available.
+        {% elif error == 'incompatible_device' %}
+            {{ target if target else 'The music player' }} cannot take over the music.
+        {% elif error == 'item_not_found' %}
+            Nothing is currently playing to move.
+        {% elif error == 'already_exists' %}
+            The music is already playing {{ 'on ' ~ target if target else 'here' }}.
+        {% elif target %}
+            Moving the music to {{ target }}.
+        {% else %}
+            Moving the music here.
+        {% endif %}
+    ViewAssistMusicJoin:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set target = slots.target if slots.target is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            {{ target if target else 'The music player' }} is not available.
+        {% elif error == 'incompatible_device' %}
+            {{ target if target else 'The music player' }} cannot play along with other players.
+        {% elif error == 'item_not_found' %}
+            Nothing is currently playing to join.
+        {% elif error == 'already_exists' %}
+            The music is already playing {{ 'on ' ~ target if target else 'here' }}.
+        {% elif target %}
+            Adding {{ target }} to the music.
+        {% else %}
+            Playing here too.
+        {% endif %}
+    ViewAssistMusicUnjoin:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player does not support grouping.
+        {% else %}
+            Removed from the group.
+        {% endif %}
+    ViewAssistMusicPlayRandom:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+
+        {% if error == 'not_found' %}
+            I could not find a music player for this device.
+        {% elif error == 'unavailable' %}
+            The music player is not available.
+        {% elif error == 'incompatible_device' %}
+            The music player cannot play random music.
+        {% elif error == 'item_not_found' %}
+            I could not find any tracks to play.
+        {% else %}
+            Playing a random mix.
+        {% endif %}
