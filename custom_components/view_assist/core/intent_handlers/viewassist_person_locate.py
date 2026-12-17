@@ -149,6 +149,7 @@ class VALocatePersonIntentHandler(IntentOverrideHandler):
                 {
                     "locate_data": {
                         "person": person.entity_id,
+                        "friendly_name": _friendly_name(person),
                         "tracker": tracker,
                         "geocoded": geocoded or "",
                         "location_text": location,
