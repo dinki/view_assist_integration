@@ -20,11 +20,16 @@ import voluptuous as vol
 
 from homeassistant.components.camera import DOMAIN as CAMERA_DOMAIN
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.intent import Intent, IntentResponse, IntentResponseErrorCode
+from homeassistant.helpers.intent import (
+    Intent,
+    IntentResponse,
+    IntentResponseErrorCode,
+    IntentResponseTarget,
+)
 
 from ...const import DOMAIN, VAMode  # noqa: TID252
 from ...typed import VAEvent, VAEventType  # noqa: TID252
-from . import IntentOverrideHandler
+from . import IntentOverrideHandler, VAIntentResponseErrorCode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,24 +94,17 @@ class VADisplayCameraIntentHandler(IntentOverrideHandler):
         )
         if not match_result.is_match:
             response.async_set_error(
-                code=IntentResponseErrorCode.NOT_FOUND,
+                code=VAIntentResponseErrorCode.NOT_FOUND,
             )
             return response
 
-        cameras = [state.entity_id for state in match_result.states]
-        total_number_of_cameras = len(cameras)
+        targets = [
+            IntentResponseTarget(name=state.name, id=state.entity_id, type="entity")
+            for state in match_result.states
+        ]
+        response.async_set_results(targets)
 
-        kind = (
-            "single"
-            if len(cameras) == 1
-            else "all"
-            if len(cameras) == total_number_of_cameras
-            else "group"
-            if len(cameras) > 1
-            else "none"
-        )
-
-        if cameras:
+        if targets:
             # Send camera mode event to keep on camera screen until cancelled
             device_info = self.get_device_info(intent_obj)
             async_dispatcher_send(
@@ -115,6 +113,5 @@ class VADisplayCameraIntentHandler(IntentOverrideHandler):
                 VAEvent(VAEventType.MODE_CHANGE, {"mode": VAMode.CAMERA}),
             )
 
-        response.async_set_speech_slots({"kind": kind})
-        response.async_set_view_data({"cameras": cameras})
+        response.async_set_view_data({"cameras": [target.id for target in targets]})
         return response

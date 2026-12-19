@@ -9,16 +9,18 @@ from datetime import datetime
 import logging
 import re
 from typing import override
+from dataclasses import dataclass
 
 import voluptuous as vol
 
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.intent import Intent
+from homeassistant.components.person import DOMAIN as PERSON_DOMAIN
 from homeassistant.util import dt as dt_util
 
-from ...const import DEFAULT_DASHBOARD, DOMAIN  # noqa: TID252
-from . import IntentOverrideHandler, IntentOverrideResponse
+from ...const import CONF_HOME, DOMAIN  # noqa: TID252
+from . import IntentOverrideHandler, IntentOverrideResponse, VAIntentResponseErrorCode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,76 +32,40 @@ LOCATE_VIEW = "locate"
 UNAVAILABLE_STATES = ("unknown", "unavailable", "None")
 
 
-def _normalise(name: object) -> str:
-    """Lower case and trim a name for comparison. Non-string values become text."""
-    return str(name).strip().lower()
+@dataclass
+class LocationResult:
+    """Location information for a person entity."""
+
+    away: bool
+    tracker: str | None = None
+    location: str = "Unknown"
+    last_updated: datetime | None = None
 
 
-def _friendly_name(state: State) -> str:
-    """Return the friendly name of a state, falling back to its name."""
-    return state.attributes.get("friendly_name") or state.name
+def _get_location_info(hass: HomeAssistant, state: State) -> LocationResult:
+    """Return location information for a person."""
 
-
-def _position_time(hass: HomeAssistant, state: State) -> datetime:
-    """Return when the person's position last updated, using the tracker when there is one."""
-    source = state.attributes.get("source")
-    if source and (tracker := hass.states.get(source)):
-        return tracker.last_updated
-    return state.last_updated
-
-
-def _person_names(hass: HomeAssistant, state: State) -> list[str]:
-    """Return the friendly name and any entity registry aliases for a person, normalised."""
-    names = [_normalise(_friendly_name(state))]
-    if entry := er.async_get(hass).async_get(state.entity_id):
-        for alias in entry.aliases:
-            if isinstance(alias, str) and alias.strip():
-                names.append(_normalise(alias))
-            else:
-                _LOGGER.warning(
-                    "Ignoring invalid alias %r on %s", alias, state.entity_id
-                )
-    return names
-
-
-def find_person(hass: HomeAssistant, spoken_name: str) -> State | None:
-    """Return the person matching a friendly name or alias, exact matches first, then contains."""
-    wanted = _normalise(spoken_name)
-    if not wanted:
-        return None
-
-    exact: list[State] = []
-    partial: list[State] = []
-    for state in hass.states.async_all("person"):
-        names = _person_names(hass, state)
-        if wanted in names:
-            exact.append(state)
-        elif any(wanted in name for name in names):
-            partial.append(state)
-
-    candidates = exact or partial
-    if not candidates:
-        return None
-    # If several match, use the one whose position was updated most recently
-    return max(candidates, key=lambda s: _position_time(hass, s))
-
-
-def _location(hass: HomeAssistant, state: State) -> tuple[bool, str, str | None]:
-    """Return (away, location text, geocoded sensor entity_id) for a person."""
-    tracker = state.attributes.get("source") or ""
-    geocoded = (
-        f"sensor.{tracker.split('.', 1)[1]}_geocoded_location"
-        if "." in tracker
-        else None
+    result = LocationResult(
+        away=state.state != CONF_HOME, last_updated=state.last_updated
     )
 
-    if state.state != "not_home":
-        return False, state.state.capitalize(), geocoded
+    # Set location info
+    if zones := state.attributes.get("in_zones") or []:
+        zone = hass.states.get(zones[0])
+        if zone and zone.state not in UNAVAILABLE_STATES:
+            result.location = zone.name
+    elif source := state.attributes.get("source") or "":
+        result.tracker = source
+        if geocoded_entity := (
+            f"sensor.{source.split('.', 1)[1]}_geocoded_location"
+            if "." in source
+            else None
+        ):
+            geo_state = hass.states.get(geocoded_entity)
+            if geo_state and geo_state.state not in UNAVAILABLE_STATES:
+                result.location = geo_state.state
 
-    geo_state = hass.states.get(geocoded) if geocoded else None
-    if geo_state and geo_state.state not in UNAVAILABLE_STATES:
-        return True, geo_state.state, geocoded
-    return True, "Unknown Location", geocoded
+    return result
 
 
 class VALocatePersonIntentHandler(IntentOverrideHandler):
@@ -117,76 +83,55 @@ class VALocatePersonIntentHandler(IntentOverrideHandler):
     def slot_schema(self) -> dict | None:
         """Return a slot schema. The built-in slots are used as they are."""
         return {
-            vol.Required("personname"): str,
+            vol.Required("name"): str,
         }
 
     @override
     async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
         """Locate the person, or pass the intent on."""
         hass = intent_obj.hass
-        spoken_name = (intent_obj.slots.get("personname") or {}).get("value") or ""
-        command = intent_obj.text_input or ""
+        name = (intent_obj.slots.get("name") or {}).get("value") or ""
+
+        match_result = self.get_matched_targets(
+            intent_obj,
+            domains={PERSON_DOMAIN},
+            single_target=True,
+            raise_on_no_match=False,
+        )
 
         response = self.create_override_handler_response(intent_obj)
-        person = (
-            find_person(hass, spoken_name) if LOCATE_PATTERN.search(command) else None
-        )
-        if person is None:
-            response.call_original = True
+
+        if not match_result.is_match:
+            response.async_set_error(VAIntentResponseErrorCode.NOT_FOUND)
             return response
 
-        away, location, geocoded = _location(hass, person)
-        tracker = person.attributes.get("source") or ""
-        last_changed = _position_time(hass, person)
-        seconds = max(0, int((dt_util.utcnow() - last_changed).total_seconds()))
+        target = match_result.states[0]
+        location_info = _get_location_info(hass, target)
+        duration = max(
+            0, int((dt_util.utcnow() - location_info.last_updated).total_seconds())
+        )
 
-        device = self.get_device_info(intent_obj)
-        satellite = device.entity_id
-        if satellite:
-            await hass.services.async_call(
-                DOMAIN,
-                "set_state",
-                {
-                    "locate_data": {
-                        "person": person.entity_id,
-                        "friendly_name": _friendly_name(person),
-                        "tracker": tracker,
-                        "geocoded": geocoded or "",
-                        "location_text": location,
-                        "last_changed": last_changed.isoformat(),
-                        "map_mode": LOCATE_MAP_MODE,
-                    }
-                },
-                blocking=True,
-                context=intent_obj.context,
-                target={"entity_id": satellite},
-            )
-
-            # Navigation is skipped on audio-only devices by the navigation manager
-            entry = device.entry
-            if entry is not None:
-                dashboard = entry.runtime_data.dashboard.dashboard or DEFAULT_DASHBOARD
-                await hass.services.async_call(
-                    DOMAIN,
-                    "navigate",
-                    {
-                        "device": satellite,
-                        "path": f"/{dashboard.strip('/')}/{LOCATE_VIEW}",
-                    },
-                    blocking=True,
-                    context=intent_obj.context,
-                )
-        else:
-            _LOGGER.debug("No satellite found for locate of %s", person.entity_id)
+        response.async_set_view_data(
+            {
+                "locate_data": {
+                    "name": target.name,
+                    "entity_id": target.entity_id,
+                    "tracker": location_info.tracker,
+                    "location": location_info.location,
+                    "last_changed": location_info.last_updated.isoformat(),
+                    "map_mode": LOCATE_MAP_MODE,
+                }
+            },
+        )
 
         # Speech text lives in the custom sentence responses, not here
         response.async_set_speech_slots(
             {
-                "found": True,
-                "name": _friendly_name(person),
-                "away": away,
-                "location": location,
-                "seconds": seconds,
+                "name": name,
+                "away": location_info.away,
+                "location": location_info.location,
+                "seconds": duration,
             }
         )
+
         return response
