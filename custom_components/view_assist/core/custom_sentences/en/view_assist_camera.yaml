@@ -23,19 +23,18 @@ responses:
         {% set name = slots.name if slots.name is defined else none %}
         {% set area = slots.area if slots.area is defined else none %}
         {% set count = slots.count if slots.count is defined else 1 %}
-        {% set kind = slots.kind if slots.kind is defined else none %}
 
         {% if error == 'not_found' and name %}
             Sorry, I could not find a camera named {{name}}.
         {% elif error == 'not_found' and area %}
             There are no cameras in the {{area}} available.
         {% else %}
-          {% if count > 1 %}
+          {% if name %}
             Displaying {{ name }} cameras.
-          {% elif kind == 'single' %}
-            Displaying the {{name}} camera.
+          {% elif area %}
+            Displaying the {{area}} cameras.
           {% else %}
-            Displaying all cameras.
+            Displaying cameras.
           {% endif %}
         {% endif %}
     ViewAssistCancelCamera:
