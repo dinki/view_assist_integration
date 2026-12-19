@@ -1,23 +1,48 @@
 language: "en"
+lists:
+  person:
+    wildcard: true
+
 intents:
   ViewAssistLocatePerson:
     data:
       - sentences:
-          - "<where_is> [<the>|my] {personname}"
-          - "where can I find [<the>] {personname}"
-          - "(locate|map) [my] {personname}"
-
-lists:
-  personname:
-    wildcard: true
+          - "<where_is> [<the>|my] {name}"
+          - "where can I find [<the>] {name}"
+          - "(locate|map) [my] {name}"
 
 responses:
   intents:
     ViewAssistLocatePerson:
       default: >
-        {% if slots.found %}
-        {% if slots.away %}{{ slots.name }} is away.{% else %}{{ slots.name }} is at {{ slots.location }}.{% endif %}
-        Last updated {% if slots.seconds < 60 %}now{% elif slots.seconds < 3600 %}{% set n = slots.seconds // 60 %}{{ n }} minute{{ '' if n == 1 else 's' }} ago{% elif slots.seconds < 86400 %}{% set n = slots.seconds // 3600 %}{{ n }} hour{{ '' if n == 1 else 's' }} ago{% else %}{% set n = slots.seconds // 86400 %}{{ n }} day{{ '' if n == 1 else 's' }} ago{% endif %}.
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set name = slots.name if slots.name is defined else none %}
+        {% set away = slots.away if slots.away is defined else none %}
+        {% set location = slots.location if slots.location is defined else none %}
+        {% set seconds = slots.seconds if slots.seconds is defined else none %}
+
+        {% if error == 'not_found' and name %}
+            Sorry, I could not find {{name}}.
+        {% elif error == 'not_found' %}
+            Sorry, I could not find that person.
         {% else %}
-        Sorry, I could not find that.
+          {% if not away %}
+            {{ name }} is at home.
+          {% else %}
+            {{ name }} is at {{ location }}.
+          {% endif %}
+          The last update was
+            {% if slots.seconds < 60 %}
+              under a minute ago
+            {% elif slots.seconds < 3600 %}
+              {% set n = slots.seconds // 60 %}
+              {{ n }} minute{{ '' if n == 1 else 's' }} ago
+            {% elif slots.seconds < 86400 %}
+              {% set n = slots.seconds // 3600 %}
+              {{ n }} hour{{ '' if n == 1 else 's' }} ago
+            {% else %}
+              {% set n = slots.seconds // 86400 %}
+              {{ n }} day{{ '' if n == 1 else 's' }} ago
+            {% endif %}
         {% endif %}
+
