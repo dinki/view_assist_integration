@@ -17,6 +17,7 @@ from .typed import (
     VAIconSizes,
     VAMenuConfig,
     VAScreenMode,
+    VATapAction,
     VATimeFormat,
 )
 
@@ -57,8 +58,8 @@ JSMODULES = [
     {
         "name": "View Assist Helper",
         "filename": "view_assist.js",
-        "version": "1.0.32-rc17",
-    },
+        "version": "1.0.32-rc18",
+    }
 ]
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
@@ -170,6 +171,14 @@ CONF_NAVIGATION_TRANSITION = "navigation_transition"
 CONF_KEEP_TIMER_SCREEN_ON = "keep_timer_screen_on"
 CONF_CLOCK_STYLE = "clock_style"
 
+CONF_TAP_ACTIONS = "tap_actions"
+CONF_SINGLE_TAP_ACTION = "single_tap_action"
+CONF_DOUBLE_TAP_ACTION = "double_tap_action"
+CONF_TRIPLE_TAP_ACTION = "triple_tap_action"
+CONF_LONG_PRESS_ACTION = "long_press_action"
+TAP_ACTION_BUILT_IN = "built_in"
+TAP_ACTION_CUSTOM = "custom"
+
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_VIEW_TIMEOUT = "view_timeout"
 CONF_DO_NOT_DISTURB = "do_not_disturb"
@@ -228,6 +237,11 @@ DEFAULT_VALUES = {
         CONF_NAVIGATION_TRANSITION: False,
         CONF_KEEP_TIMER_SCREEN_ON: False,
         CONF_CLOCK_STYLE: "standard",
+    },
+    CONF_TAP_ACTIONS: {
+        CONF_SINGLE_TAP_ACTION: VATapAction.HOLD,
+        CONF_DOUBLE_TAP_ACTION: VATapAction.UNHOLD,
+        CONF_LONG_PRESS_ACTION: VATapAction.TOGGLE_MUTE,
     },
     # Default options
     CONF_WEATHER_ENTITY: "weather.home",
@@ -367,4 +381,5 @@ INTENT_TO_VIEW_MAPPING = {
     ],
     CONF_INTENT: ["HassTurnOn", "HassTurnOff"],
     CONF_CAMERA: ["ViewAssistDisplayCamera"],
+    CONF_LOCATE: ["ViewAssistLocatePerson"],
 }

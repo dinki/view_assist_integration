@@ -142,6 +142,32 @@ class DisplayConfig:
     clock_style: str = "standard"
 
 
+class VATapAction(StrEnum):
+    """Built in screen tap actions."""
+
+    NO_ACTION = "no_action"
+    HOLD = "hold"
+    UNHOLD = "unhold"
+    TOGGLE_HOLD = "toggle_hold"
+    MUTE = "mute"
+    UNMUTE = "unmute"
+    TOGGLE_MUTE = "toggle_mute"
+    NAVIGATE_HOME = "navigate_home"
+
+
+@dataclass
+class TapActionsConfig:
+    """Screen tap actions settings class.
+
+    Each value is a built in `VATapAction` value or a custom action sequence.
+    """
+
+    single_tap_action: str | list[dict[str, Any]] | None = None
+    double_tap_action: str | list[dict[str, Any]] | None = None
+    triple_tap_action: str | list[dict[str, Any]] | None = None
+    long_press_action: str | list[dict[str, Any]] | None = None
+
+
 @dataclass
 class DashboardConfig:
     """Class to hold dashboard config data."""
@@ -166,6 +192,7 @@ class DashboardConfig:
     menu_include_master: bool = False
     background_settings: BackgroundConfig = field(default_factory=BackgroundConfig)
     display_settings: DisplayConfig = field(default_factory=DisplayConfig)
+    tap_actions: TapActionsConfig = field(default_factory=TapActionsConfig)
 
 
 @dataclass
@@ -263,6 +290,7 @@ class VAEventType(StrEnum):
     BROWSER_UNREGISTERED = "unregistered"
     TIMER_UPDATE = "timer_update"
     RELOAD = "reload"
+    SCREEN_TAP = "screen_tap"
 
 
 @dataclass

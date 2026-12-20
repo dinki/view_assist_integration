@@ -102,8 +102,7 @@ class Status:
     has_timers: bool = False
     timers: list[Timer] | None = None
     alarm_sounding: bool = False
-    cameras: str | list[str] | None = None
-    thermostats: str | list[str] | None = None
+
     last_activity: datetime | None = None
     current_activity_timeout: int | None = None
     extra_data: dict[str, Any] | None = None
@@ -114,8 +113,11 @@ class Status:
     message_font_size: int | None = None
     matched_entities: list[str] | None = None
     intent_entities: list[str] | None = None
-    list: str | None = None
+    cameras: str | list[str] | None = None
     climate: str | list[str] | None = None
+    list: str | None = None
+    locate_data: dict[str, Any] | None = None
+    thermostats: str | list[str] | None = None
 
 
 class StatusStore:
@@ -453,7 +455,10 @@ class StatusManager(DeviceModule, Status):
             if "response" in payload and payload.get("response"):
                 self.last_response = payload.get("response")
             if "view_data" in payload and payload.get("view_data"):
-                self.view_data: dict[str, Any] = payload.get("view_data")
+                if self.view_data:
+                    self.view_data.update(payload.get("view_data"))
+                else:
+                    self.view_data = payload.get("view_data")
             self.register_activity()
 
         # Handle view change update from websocket
