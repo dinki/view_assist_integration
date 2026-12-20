@@ -189,6 +189,22 @@
               "lists": "The view to display when updating a list",
               "timers": "The view to display for timers"
             }
+          },
+          "tap_actions": {
+            "name": "Tap Actions",
+            "description": "Actions to run when the screen is tapped. Choose a built in action or set up a custom action",
+            "data": {
+              "single_tap_action": "Single tap",
+              "double_tap_action": "Double tap",
+              "triple_tap_action": "Triple tap",
+              "long_press_action": "Long press"
+            },
+            "data_description": {
+              "single_tap_action": "Action to run on a single tap of the screen",
+              "double_tap_action": "Action to run on a double tap of the screen",
+              "triple_tap_action": "Action to run on a triple tap of the screen",
+              "long_press_action": "Action to run on a long press of the screen"
+            }
           }
         }
       },
@@ -341,6 +357,24 @@
         "hide_header": "Hide header",
         "hide_sidebar": "Hide side menu",
         "no_hide": "Do not hide elements"
+      }
+    },
+    "tap_action_selector": {
+      "options": {
+        "no_action": "No action",
+        "hold": "Hold",
+        "unhold": "Unhold",
+        "toggle_hold": "Toggle hold",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "toggle_mute": "Toggle mute",
+        "navigate_home": "Navigate home"
+      }
+    },
+    "tap_action_choose_selector": {
+      "choices": {
+        "built_in": "Built in",
+        "custom": "Custom"
       }
     }
   },

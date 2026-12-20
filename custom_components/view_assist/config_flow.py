@@ -17,6 +17,7 @@ from homeassistant.data_entry_flow import SectionConfig, section
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    ChooseSelector,
     DeviceSelector,
     DeviceSelectorConfig,
     EntitySelector,
@@ -49,6 +50,7 @@ from .const import (
     CONF_DISPLAY_DEVICE,
     CONF_DISPLAY_SETTINGS,
     CONF_DO_NOT_DISTURB,
+    CONF_DOUBLE_TAP_ACTION,
     CONF_DUCKING_VOLUME,
     CONF_ENABLE_INTENT_OVERRIDES,
     CONF_ENABLE_UPDATES,
@@ -60,12 +62,13 @@ from .const import (
     CONF_INSTALL_CUSTOM_SENTENCES,
     CONF_INTENT_DEVICE,
     CONF_KEEP_TIMER_SCREEN_ON,
+    CONF_LONG_PRESS_ACTION,
     CONF_MEDIAPLAYER_DEVICE,
     CONF_MENU,
     CONF_MENU_CONFIG,
     CONF_MENU_INCLUDE_MASTER,
-    CONF_MENU_STATUS_SETTINGS,
     CONF_MENU_ITEMS,
+    CONF_MENU_STATUS_SETTINGS,
     CONF_MENU_TIMEOUT,
     CONF_MIC_DEVICE,
     CONF_MIC_UNMUTE,
@@ -78,9 +81,12 @@ from .const import (
     CONF_ROTATE_BACKGROUND_LINKED_ENTITY,
     CONF_ROTATE_BACKGROUND_PATH,
     CONF_SCREEN_MODE,
+    CONF_SINGLE_TAP_ACTION,
     CONF_STATUS_ICON_SIZE,
     CONF_STATUS_ICONS,
+    CONF_TAP_ACTIONS,
     CONF_TIME_FORMAT,
+    CONF_TRIPLE_TAP_ACTION,
     CONF_USE_ANNOUNCE,
     CONF_USE_LLM_FOR_TIMER_ENHANCEMENT,
     CONF_VIEW_TIMEOUT,
@@ -91,6 +97,8 @@ from .const import (
     DEFAULT_VALUES,
     DOMAIN,
     MIN_DASHBOARD_FOR_OVERLAYS,
+    TAP_ACTION_BUILT_IN,
+    TAP_ACTION_CUSTOM,
     VA_CLOCK_STYLES,
     VACA_DOMAIN,
     VIEW_CARDS,
@@ -104,6 +112,7 @@ from .typed import (
     VAConfigEntry,
     VAMenuConfig,
     VAScreenMode,
+    VATapAction,
     VATimeFormat,
     VAType,
 )
@@ -186,6 +195,31 @@ def get_display_devices(
         }
         for key, value in hass.data[DOMAIN].get("browser_ids", {}).items()
     ]
+
+
+def get_tap_action_selector(stored: str | list | None) -> ChooseSelector:
+    """Return the tap action selector.
+
+    The frontend applies a suggested value to the first choice, so the choice
+    matching the stored value is listed first.
+    """
+    choices = {
+        TAP_ACTION_BUILT_IN: {
+            "selector": {
+                "select": {
+                    "translation_key": "tap_action_selector",
+                    "options": [e.value for e in VATapAction],
+                    "mode": SelectSelectorMode.DROPDOWN,
+                }
+            }
+        },
+        TAP_ACTION_CUSTOM: {"selector": {"action": {}}},
+    }
+    if isinstance(stored, list):
+        choices = dict(reversed(choices.items()))
+    return ChooseSelector(
+        {"translation_key": "tap_action_choose_selector", "choices": choices}
+    )
 
 
 async def get_dashboard_options_schema(
@@ -331,6 +365,19 @@ async def get_dashboard_options_schema(
         ),
     }
 
+    stored_tap_actions = (
+        config_entry.options.get(CONF_TAP_ACTIONS, {}) if config_entry else {}
+    )
+    TAP_ACTIONS = {  # noqa: N806
+        vol.Optional(key): get_tap_action_selector(stored_tap_actions.get(key))
+        for key in (
+            CONF_SINGLE_TAP_ACTION,
+            CONF_DOUBLE_TAP_ACTION,
+            CONF_TRIPLE_TAP_ACTION,
+            CONF_LONG_PRESS_ACTION,
+        )
+    }
+
     BACKGROUND_SETTINGS.update(background_extra)
 
     schema = BASE
@@ -345,6 +392,9 @@ async def get_dashboard_options_schema(
     )
     schema[vol.Required(CONF_DISPLAY_SETTINGS)] = section(
         vol.Schema(DISPLAY_SETTINGS), options=SectionConfig(collapsed=True)
+    )
+    schema[vol.Required(CONF_TAP_ACTIONS)] = section(
+        vol.Schema(TAP_ACTIONS), options=SectionConfig(collapsed=True)
     )
     return vol.Schema(schema)
 
