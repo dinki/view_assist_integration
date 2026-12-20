@@ -9,6 +9,7 @@ from .const import (
     CONF_BACKGROUND_SETTINGS,
     CONF_DISPLAY_SETTINGS,
     CONF_MENU,
+    CONF_TAP_ACTIONS,
     DEFAULT_VALUES,
     DOMAIN,
 )
@@ -66,7 +67,11 @@ def set_runtime_data_for_config(  # noqa: C901
         for attr in r.dashboard.__dict__:
             if value := get_config_value(attr, is_master=True):
                 try:
-                    if attr in (CONF_BACKGROUND_SETTINGS, CONF_DISPLAY_SETTINGS):
+                    if attr in (
+                        CONF_BACKGROUND_SETTINGS,
+                        CONF_DISPLAY_SETTINGS,
+                        CONF_TAP_ACTIONS,
+                    ):
                         values = {}
                         for sub_attr in getattr(r.dashboard, attr).__dict__:
                             if sub_value := get_config_value(
@@ -130,7 +135,11 @@ def set_runtime_data_for_config(  # noqa: C901
     for attr in r.dashboard.__dict__:
         if value := get_config_value(attr, is_master=is_master):
             try:
-                if attr in (CONF_BACKGROUND_SETTINGS, CONF_DISPLAY_SETTINGS):
+                if attr in (
+                    CONF_BACKGROUND_SETTINGS,
+                    CONF_DISPLAY_SETTINGS,
+                    CONF_TAP_ACTIONS,
+                ):
                     values = {}
                     for sub_attr in getattr(r.dashboard, attr).__dict__:
                         if sub_value := get_config_value(

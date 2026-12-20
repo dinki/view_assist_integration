@@ -434,6 +434,28 @@ def setup_websocket_commands(hass: HomeAssistant) -> None:
 
         connection.send_result(msg["id"], {"success": True})
 
+    @websocket_command(
+        {
+            vol.Required("type"): f"{DOMAIN}/screen_tap_action",
+            vol.Required("browser_id"): str,
+            vol.Required("action"): str,
+        }
+    )
+    @async_response
+    async def handle_screen_tap_action(
+        hass: HomeAssistant, connection: ActiveConnection, msg: dict
+    ) -> None:
+        """Handle screen tap action for the browser's device."""
+        if entity := get_entity_id_by_browser_id(hass, msg["browser_id"]):
+            if entry := get_config_entry_by_entity_id(hass, entity):
+                async_dispatcher_send(
+                    hass,
+                    f"{DOMAIN}_{entry.entry_id}_event",
+                    VAEvent(VAEventType.SCREEN_TAP, {"action": msg["action"]}),
+                )
+
+        connection.send_result(msg["id"], {"success": True})
+
     # Register commands
     async_register_command(hass, handle_connect)
     async_register_command(hass, handle_get_entity_by_browser_id)
@@ -442,3 +464,4 @@ def setup_websocket_commands(hass: HomeAssistant) -> None:
     async_register_command(hass, handle_set_current_path)
     async_register_command(hass, handle_get_all_instances)
     async_register_command(hass, handle_register_activity)
+    async_register_command(hass, handle_screen_tap_action)

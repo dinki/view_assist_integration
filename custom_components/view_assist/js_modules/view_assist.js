@@ -1,7 +1,7 @@
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc17"
+const version = "1.0.32-rc18"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
@@ -395,6 +395,19 @@ class ViewAssistHelpers {
       });
     } catch (e) {
       console.log("View Assist - Error getting all instances: ", e.message);
+    }
+  }
+
+  async screenTapAction(action) {
+    try {
+      const _hass = await hass();
+      return await _hass.callWS({
+        type: 'view_assist/screen_tap_action',
+        browser_id: window.viewassist.browser_id,
+        action: action,
+      });
+    } catch (e) {
+      console.log("View Assist - Error sending screen tap action: ", e.message);
     }
   }
 }

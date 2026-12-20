@@ -6,13 +6,21 @@ import contextlib
 from datetime import timedelta
 from enum import StrEnum
 import logging
+from time import monotonic
+from typing import Any
+
+import probatio
 
 from homeassistant.components.assist_satellite.entity import AssistSatelliteState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.script import Script
 from homeassistant.util import dt as dt_util
 
 from ..const import DEVICES, DOMAIN, VAMode  # noqa: TID252
-from ..typed import VAConfigEntry  # noqa: TID252
+from ..helpers import get_mute_switch_entity_id  # noqa: TID252
+from ..typed import VAConfigEntry, VAEvent, VAEventType, VATapAction  # noqa: TID252
 from .base import DeviceModule
 from .navigation import NavigationManager
 from .status import StatusManager
@@ -26,6 +34,16 @@ class TimeOutMode(StrEnum):
 
 
 _LOGGER = logging.getLogger(__name__)
+
+TAP_ACTION_CONFIG_ATTRS = {
+    "single-tap": "single_tap_action",
+    "double-tap": "double_tap_action",
+    "triple-tap": "triple_tap_action",
+    "long-press": "long_press_action",
+}
+
+MAX_FAST_NAVIGATION_ATTEMPTS = 5
+NAVIGATION_BACKOFF_INTERVAL = 5
 
 
 class DisplayManager(DeviceModule):
@@ -46,6 +64,8 @@ class DisplayManager(DeviceModule):
         super().__init__(hass, config)
         self._mode_history: list[str] = [VAMode.NORMAL]
         self._activity_monitoring_task: Task | None = None
+        self._inactivity_nav_attempts: int = 0
+        self._inactivity_nav_last_attempt: float = 0.0
 
         self._cycle_interval: int = 15
         self._cycle_current_view_index: int = 0
@@ -57,6 +77,15 @@ class DisplayManager(DeviceModule):
         self._activity_monitoring_task = self._hass.async_create_background_task(
             self.async_start_inactivity_monitoring(),
             name=f"start_inactivity_monitoring_{self._config.entry_id}",
+        )
+
+        # Listen for screen tap actions from the browser's device
+        self._config.async_on_unload(
+            async_dispatcher_connect(
+                self._hass,
+                f"{DOMAIN}_{self._config.entry_id}_event",
+                self._handle_screen_tap_action,
+            )
         )
         return True
 
@@ -87,17 +116,34 @@ class DisplayManager(DeviceModule):
                     else self._cycle_interval
                 )
 
-                if sm.force_activity_timeout_flag or (
+                timed_out = sm.force_activity_timeout_flag or (
                     sm.last_activity
                     and dt_util.now() - sm.last_activity > timedelta(seconds=timeout)
-                ):
-                    sm.force_activity_timeout_flag = False
-                    view = self._choose_inactivity_view(sm)
+                )
+                if not timed_out:
+                    self._inactivity_nav_attempts = 0
+                    continue
 
-                    if view and sm.current_path != view:
-                        if nm := NavigationManager.get(self._hass, self._config):
-                            nm.browser_navigate(view)
-                        sm.clear_view_data()
+                # A device with its screen off never confirms the view change
+                now = monotonic()
+                if (
+                    self._inactivity_nav_attempts >= MAX_FAST_NAVIGATION_ATTEMPTS
+                    and now - self._inactivity_nav_last_attempt
+                    < NAVIGATION_BACKOFF_INTERVAL
+                ):
+                    continue
+
+                sm.force_activity_timeout_flag = False
+                view = self._choose_inactivity_view(sm)
+
+                if view and sm.current_path != view:
+                    self._inactivity_nav_attempts += 1
+                    self._inactivity_nav_last_attempt = now
+                    if nm := NavigationManager.get(self._hass, self._config):
+                        nm.browser_navigate(view)
+                    sm.clear_view_data()
+                else:
+                    self._inactivity_nav_attempts = 0
 
     def _choose_inactivity_view(self, sm: StatusManager) -> str | None:
         """Handle navigation when inactivity timeout occurs."""
@@ -147,3 +193,94 @@ class DisplayManager(DeviceModule):
                 return getattr(sm.config.dashboard, view)
             return f"{sm.config.dashboard.dashboard}/{view}"
         return None
+
+    async def _handle_screen_tap_action(self, event: VAEvent) -> None:
+        """Run the configured action for a screen tap."""
+        if event.event_name != VAEventType.SCREEN_TAP:
+            return
+
+        action = event.payload.get("action")
+        if not (attr := TAP_ACTION_CONFIG_ATTRS.get(action)):
+            return
+
+        tap_actions = self._config.runtime_data.dashboard.tap_actions
+        if not (choice := getattr(tap_actions, attr)):
+            return
+
+        _LOGGER.info("Performing screen tap action: %s", action)
+        if isinstance(choice, str):
+            await self._run_built_in_tap_action(VATapAction(choice))
+        else:
+            await self._run_custom_tap_action(action, choice)
+
+    async def _run_built_in_tap_action(self, action: VATapAction) -> None:
+        """Run a built in tap action."""
+        sm = StatusManager.get(self._hass, self._config)
+
+        match action:
+            case VATapAction.NO_ACTION:
+                return
+            case VATapAction.HOLD | VATapAction.UNHOLD | VATapAction.TOGGLE_HOLD:
+                hold = (
+                    not sm.hold
+                    if action == VATapAction.TOGGLE_HOLD
+                    else action == VATapAction.HOLD
+                )
+                await sm.handle_set_state_action_call({"hold": hold})
+            case VATapAction.MUTE | VATapAction.UNMUTE | VATapAction.TOGGLE_MUTE:
+                mute_entity_id = get_mute_switch_entity_id(
+                    self._hass, self._config.runtime_data.core.mic_device
+                )
+                if not mute_entity_id:
+                    return
+                service = {
+                    VATapAction.MUTE: "turn_on",
+                    VATapAction.UNMUTE: "turn_off",
+                    VATapAction.TOGGLE_MUTE: "toggle",
+                }[action]
+                await self._hass.services.async_call(
+                    "switch", service, {"entity_id": mute_entity_id}
+                )
+            case VATapAction.NAVIGATE_HOME:
+                if nm := NavigationManager.get(self._hass, self._config):
+                    nm.navigate_home()
+
+    async def _run_custom_tap_action(
+        self, tap: str, sequence: list[dict[str, Any]]
+    ) -> None:
+        """Run a custom action sequence from the action selector."""
+        sm = StatusManager.get(self._hass, self._config)
+        try:
+            validated = cv.SCRIPT_SCHEMA(sequence)
+        except probatio.Invalid:
+            _LOGGER.error(
+                "Invalid custom %s action for %s",
+                tap,
+                self._config.runtime_data.core.name,
+            )
+            return
+
+        script = Script(
+            hass=self._hass,
+            sequence=validated,
+            name=f"{self._config.runtime_data.core.name} {tap}",
+            domain=DOMAIN,
+        )
+        run_variables = (
+            {
+                "device_entity_id": sm.entity_id,
+                "assist_satellite": sm.config.core.mic_device,
+            }
+            if sm
+            else None
+        )
+        _LOGGER.debug(
+            "Running custom tap action %s with variables: %s",
+            script.name,
+            run_variables,
+        )
+
+        await script.async_run(
+            run_variables,
+            Context(),
+        )
