@@ -74,7 +74,7 @@ intents:
   ViewAssistWeatherCurrent:
     data:
       - sentences:
-          - "(what's | what is | how's | how is) [the] weather [like] (outside | right now | currently | now) [in {weather}]"
+          - "(what's | what is | how's | how is) [the] weather [like] [(outside | right now | currently | now)] [in {weather}]"
           - "(what's | what is | how's | how is) it (like | going) outside [in {weather}]"
           - "(what's | what is) [the] (outside | current) temperature [in {weather}]"
           - "(current | right now) weather [in {weather}]"
@@ -94,7 +94,7 @@ intents:
           measure: "outlook"
         sentences:
           - "(what's | what is | what will) [the] (forecast | weather forecast) [like] [for] [{forecast_day}] [in {weather}]"
-          - "what's the forecast [for] [{forecast_day}] [in {weather}]"
+          - "[(what's | what is | what will)] [the] forecast [for] [{forecast_day}] [in {weather}]"
   ViewAssistWeatherRain:
     data:
       - slots:
