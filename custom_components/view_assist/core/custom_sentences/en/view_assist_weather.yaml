@@ -2,30 +2,6 @@ language: "en"
 lists:
   weather:
     wildcard: true
-  forecast_day:
-    values:
-      - in: "today"
-        out: "today"
-      - in: "tonight"
-        out: "tonight"
-      - in: "tomorrow"
-        out: "tomorrow"
-      - in: "day after tomorrow"
-        out: "day after tomorrow"
-      - in: "monday"
-        out: "monday"
-      - in: "tuesday"
-        out: "tuesday"
-      - in: "wednesday"
-        out: "wednesday"
-      - in: "thursday"
-        out: "thursday"
-      - in: "friday"
-        out: "friday"
-      - in: "saturday"
-        out: "saturday"
-      - in: "sunday"
-        out: "sunday"
   day:
     values:
       - in: "today"
@@ -48,6 +24,10 @@ lists:
         out: "saturday"
       - in: "sunday"
         out: "sunday"
+  weather_tonight:
+    values:
+      - in: "tonight"
+        out: "tonight"
   part:
     values:
       - in: "this morning"
@@ -70,43 +50,61 @@ lists:
         out: "night"
       - in: "night"
         out: "night"
+expansion_rules:
+  # <what_is>, <how_is> and <the> come from Home Assistant
+  weather_how_is: "(<what_is>|<how_is>)"
+  weather_what_will: "(<what_is>|what will [be])"
+  weather_will_it: "(will it|is it going to)"
+  weather_will_there_be: "(<weather_will_it>|is there going to be)"
+  weather_now: "(outside|right now|currently|now)"
+  weather_forecast: "[weather] forecast"
+  weather_forecasted: "(forecast|forecasted)"
+  weather_rain: "(rain|rain or snow|pour|be raining)"
+  weather_rain_gear: "(an umbrella|a jacket|rain gear)"
+
+  # When and where, used at the end of a sentence
+  weather_where: "[in {weather}]"
+  weather_forecast_day: "[<the>] ({day:forecast_day}|{weather_tonight:forecast_day})"
+  weather_forecast_when: "[<weather_forecast_day>] <weather_where>"
+  weather_rain_when: "[on] [[<the>] {day}] [{part}] <weather_where>"
+
 intents:
   ViewAssistWeatherCurrent:
     data:
       - sentences:
-          - "(what's | what is | how's | how is) [the] weather [like] [(outside | right now | currently | now)] [in {weather}]"
-          - "(what's | what is | how's | how is) it (like | going) outside [in {weather}]"
-          - "(what's | what is) [the] (outside | current) temperature [in {weather}]"
-          - "(current | right now) weather [in {weather}]"
+          - "<weather_how_is> [<the>] weather [like] [<weather_now>] <weather_where>"
+          - "<weather_how_is> it (like|going) outside <weather_where>"
+          - "<what_is> [<the>] (outside|current) temperature <weather_where>"
+          - "(current|right now) weather <weather_where>"
   ViewAssistWeatherForecast:
     data:
       - slots:
           measure: "high"
         sentences:
-          - "(what's | what is | what will be | what will) [the] [forecast | forecasted] high [temperature] [for] [{forecast_day}] [in {weather}]"
-          - "how hot will it (be | get) [{forecast_day}] [in {weather}]"
+          - "<weather_what_will> [<the>] [<weather_forecasted>] high [temperature] [for] <weather_forecast_when>"
+          - "how hot will it (be|get) <weather_forecast_when>"
       - slots:
           measure: "low"
         sentences:
-          - "(what's | what is | what will be | what will) [the] [forecast | forecasted] low [temperature] [for] [{forecast_day}] [in {weather}]"
-          - "how cold will it (be | get) [{forecast_day}] [in {weather}]"
+          - "<weather_what_will> [<the>] [<weather_forecasted>] low [temperature] [for] <weather_forecast_when>"
+          - "how cold will it (be|get) <weather_forecast_when>"
       - slots:
           measure: "outlook"
         sentences:
-          - "(what's | what is | what will) [the] (forecast | weather forecast) [like] [for] [{forecast_day}] [in {weather}]"
-          - "[(what's | what is | what will)] [the] forecast [for] [{forecast_day}] [in {weather}]"
+          - "<weather_what_will> [<the>] <weather_forecast> [like] [for] <weather_forecast_when>"
+          - "[<the>] forecast [for] <weather_forecast_when>"
   ViewAssistWeatherRain:
     data:
       - slots:
           precip: "snow"
         sentences:
-          - "(will it | is it going to | is there going to be) snow [on] [{day}] [{part}] [in {weather}]"
-          - "(will it | is it going to) be snowing [on] [{day}] [{part}] [in {weather}]"
+          - "<weather_will_there_be> snow <weather_rain_when>"
+          - "<weather_will_it> be snowing <weather_rain_when>"
       - slots:
           precip: "rain"
         sentences:
-          - "(will it | is it going to | is there going to be) (rain | rain or snow | pour | be raining) [on] [{day}] [{part}] [in {weather}]"
-          - "do I need (an umbrella | a jacket | rain gear) [on] [{day}] [{part}] [in {weather}]"
+          - "<weather_will_there_be> <weather_rain> <weather_rain_when>"
+          - "do I need <weather_rain_gear> <weather_rain_when>"
 responses:
   intents:
     ViewAssistWeatherCurrent:

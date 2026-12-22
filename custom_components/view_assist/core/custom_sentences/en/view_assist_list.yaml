@@ -1,42 +1,44 @@
 language: "en"
 expansion_rules:
-  list: "(list[s]|todo[s])"
+  list_name: "[<the>] {name} [list]"
+  list_type: "[todo|to do|to-do]"
+
 intents:
   ViewAssistListAdd:
     data:
       - sentences:
-          - "add {todo_list_item:item} to [my|the] {name} [list]"
-          - "put {todo_list_item:item} (on|in) [my|the] {name} [list]"
+          - "add {todo_list_item:item} to <list_name>"
+          - "put {todo_list_item:item} (on|in) <list_name>"
   HassListCompleteItem:
     data:
       - sentences:
-          - "(remove | take) {todo_list_item:item} (from | off) [my | the] {name} [list]"
+          - "(remove | take) {todo_list_item:item} (from | off) <list_name>"
   ViewAssistCheckListItem:
     data:
       - sentences:
-          - "(is|are|do i have|is there|are there) {todo_list_item:item} on [my | the] {name} [list]"
+          - "(is|are|do i have|is there|are there) {todo_list_item:item} on <list_name>"
   ViewAssistShowList:
     data:
       - sentences:
-          - "(what's|what is) on [my|the] {name} [list]"
+          - "<what_is> on <list_name>"
         slots:
           all_list: false
       - sentences:
-          - "[tell me | read me | read | list] (everything | all) (on | in) [my | the] {name} [list]"
+          - "[tell me | read me | read | list] (everything | all) (on | in) <list_name>"
         slots:
           all_list: true
   ViewAssistReadRestList:
     data:
       - sentences:
           - "read the rest"
-          - "read the rest of [my | the] {name} [list]"
-          - "what else is on [my | the] {name} [list]"
+          - "read the rest of <list_name>"
+          - "what else is on <list_name>"
   ViewAssistListNames:
     data:
       - sentences:
-          - "what [todo | to do | to-do] list[s] do I have"
-          - "what are my [todo | to do | to-do] lists"
-          - "(tell me | list) my [todo | to do | to-do] lists"
+          - "what <list_type> list[s] do I have"
+          - "what are my <list_type> lists"
+          - "(tell me | list) my <list_type> lists"
 
 
 responses:

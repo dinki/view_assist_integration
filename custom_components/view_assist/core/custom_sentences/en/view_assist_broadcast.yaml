@@ -1,10 +1,14 @@
 language: "en"
+expansion_rules:
+  broadcast: "(broadcast|announce)"
+  broadcast_area: "(in|to) [<the>] {area}"
+
 intents:
   HassBroadcast:
     data:
       - sentences:
-          - "(broadcast|announce) (in|to) [the] {area} [that] {message}"
-          - "(broadcast|announce) [that] {message} (in|to) [the] {area}"
+          - "<broadcast> <broadcast_area> [that] {message}"
+          - "<broadcast> [that] {message} <broadcast_area>"
 responses:
   intents:
     HassBroadcast:

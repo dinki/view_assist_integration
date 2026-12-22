@@ -26,17 +26,17 @@ lists:
         out: list
       - in: thermostat
         out: thermostat
+
+expansion_rules:
+  view_change_to: "((set|change) [to]|(<show_me>|go to|switch to) [<the>])"
+
 intents:
   ViewAssistChangeView:
     data:
       - sentences:
           - "set view [to] {view} [view]"
-          - "change [the] view [to] {view}"
-          - "change [to] {view} view"
-          - "set [to] {view} view"
-          - "show [me] [the] {view} view"
-          - "go to [the] {view} view"
-          - "switch to [the] {view} view"
+          - "change [<the>] view [to] {view}"
+          - "<view_change_to> {view} view"
 responses:
   intents:
     ViewAssistChangeView:

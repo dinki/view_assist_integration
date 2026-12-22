@@ -57,6 +57,10 @@ expansion_rules:
   timer_duration_days_hours_minutes_seconds: "<timer_duration_days> [[and] <timer_duration_hours>] [[and] <timer_duration_minutes>] [[and] <timer_duration_seconds>]"
   timer_duration: "<timer_duration_days_hours_minutes_seconds> | <timer_duration_hours_minutes_seconds> | <timer_duration_minutes_seconds> | <timer_duration_seconds>"
 
+  timer_article: "[a|an|the|my]"
+  timer_named: "[(named|called) {timer_name:name}]"
+  timer_at: "[{timer_dayofweek:dayofweek} at] {timer_time:time}"
+
   reminder_set: "(remind|reminder|remind me|set a reminder|set a reminder for|set a reminder to)"
   timer_status: "(what is|what's|how long is|how long's|how much is|how much time is) (left|remaining|still|still left|still remaining) [on|for]"
 
@@ -64,20 +68,20 @@ intents:
   HassStartTimer:
     data:
       - sentences:
-          - "<timer_set> [a|an|the|my] {timer_alarm_or_timer:type} for <timer_duration> [(named|called) {timer_name:name}]"
-          - "<timer_set> [a|an|the|my] <timer_duration> {timer_alarm_or_timer:type} [(named|called|for) {timer_name:name}]"
-          - "<timer_set> [a|an|the|my] {timer_name:name} {timer_alarm_or_timer:type} for <timer_duration>"
-          - "<timer_set> [a|an|the|my] {timer_alarm_or_timer:type} for {timer_dayofweek:dayofweek} at {timer_time:time} [(named|called) {timer_name:name}]"
-          - "<timer_set> [a|an|the|my] {timer_alarm_or_timer:type} for {timer_time:time} {timer_dayofweek:dayofweek} [(named|called) {timer_name:name}]"
-          - "<timer_set> [a|an|the|my] {timer_alarm_or_timer:type} for {timer_time:time}"
+          - "<timer_set> <timer_article> {timer_alarm_or_timer:type} for <timer_duration> <timer_named>"
+          - "<timer_set> <timer_article> <timer_duration> {timer_alarm_or_timer:type} [(named|called|for) {timer_name:name}]"
+          - "<timer_set> <timer_article> {timer_name:name} {timer_alarm_or_timer:type} for <timer_duration>"
+          - "<timer_set> <timer_article> {timer_alarm_or_timer:type} for {timer_dayofweek:dayofweek} at {timer_time:time} <timer_named>"
+          - "<timer_set> <timer_article> {timer_alarm_or_timer:type} for {timer_time:time} {timer_dayofweek:dayofweek} <timer_named>"
+          - "<timer_set> <timer_article> {timer_alarm_or_timer:type} for {timer_time:time}"
 
         response: va_timer_started_response
 
       - sentences:
           - "<reminder_set> [to|for] {timer_name:name} [for|in] <timer_duration>"
           - "<reminder_set> [for|in] <timer_duration> [to|for] {timer_name:name}"
-          - "<reminder_set> [to|for] {timer_name:name} [for|on] [{timer_dayofweek:dayofweek} at] {timer_time:time}"
-          - "<reminder_set> [for] [{timer_dayofweek:dayofweek} at] {timer_time:time} to {timer_name:name}"
+          - "<reminder_set> [to|for] {timer_name:name} [for|on] <timer_at>"
+          - "<reminder_set> [for] <timer_at> to {timer_name:name}"
         slots:
           type: reminder
         response: va_timer_started_response
@@ -94,19 +98,19 @@ intents:
   HassCancelTimer:
     data:
       - sentences:
-          - "<timer_cancel> [the|my] {timer_class:type} [(named|called) {timer_name:name}]"
-          - "<timer_cancel> [the|my] <timer_duration> {timer_class:type} [(named|called) {timer_name:name}]"
-          - "<timer_cancel> [the|my] [{timer_dayofweek:dayofweek} at] {timer_time:time} {timer_class:type} [(named|called) {timer_name:name}]"
-          - "<timer_cancel> [the|my] {timer_name:name} {timer_class:type} [set for <timer_duration>]"
-          - "<timer_cancel> [the|my] {timer_class:type} [(named|called) {timer_name:name}] set for [{timer_dayofweek:dayofweek} at] {timer_time:time}"
+          - "<timer_cancel> [<the>] {timer_class:type} <timer_named>"
+          - "<timer_cancel> [<the>] <timer_duration> {timer_class:type} <timer_named>"
+          - "<timer_cancel> [<the>] [{timer_dayofweek:dayofweek} at] {timer_time:time} {timer_class:type} <timer_named>"
+          - "<timer_cancel> [<the>] {timer_name:name} {timer_class:type} [set for <timer_duration>]"
+          - "<timer_cancel> [<the>] {timer_class:type} <timer_named> set for <timer_at>"
         response: va_timer_cancelled_response
 
   HassTimerStatus:
     data:
       - sentences:
-          - "<timer_status> [the|my] {timer_class:type} [(named|called) {timer_name:name}]"
-          - "<timer_status> [the|my] <timer_duration> {timer_class:type} [(named|called) {timer_name:name}]"
-          - "<timer_status> [the|my] {timer_class:type} for [{timer_dayofweek:dayofweek} at] {timer_time:time}"
+          - "<timer_status> [<the>] {timer_class:type} <timer_named>"
+          - "<timer_status> [<the>] <timer_duration> {timer_class:type} <timer_named>"
+          - "<timer_status> [<the>] {timer_class:type} for <timer_at>"
         response: va_timer_status_response
 
 
