@@ -45,6 +45,7 @@ class VAIntentResponseErrorCode(StrEnum):
     OUT_OF_RANGE = "out_of_range"
     AREA_NOT_FOUND = "area_not_found"
     NO_SATELLITE = "no_satellite"
+    MEDIA_NOT_FOUND = "media_not_found"
 
 
 class IntentOverrideHandler(IntentHandler):
