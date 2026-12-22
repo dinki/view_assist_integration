@@ -4,10 +4,28 @@ from typing import override
 
 import voluptuous as vol
 
+from homeassistant.components.lovelace import LOVELACE_DATA
+from homeassistant.components.lovelace.const import ConfigNotFound
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import intent
 
 from ...devices.navigation import NavigationManager  # noqa: TID252
-from . import IntentOverrideHandler
+from ...typed import DISPLAY_DEVICE_TYPES  # noqa: TID252
+from . import IntentOverrideHandler, VAIntentResponseErrorCode
+
+
+async def _view_exists(hass: HomeAssistant, dashboard_path: str, view: str) -> bool:
+    """Return False only if the dashboard can be read and does not have the view."""
+    dashboards = hass.data[LOVELACE_DATA].dashboards
+    if not (dashboard := dashboards.get(dashboard_path.strip("/"))):
+        return True
+    try:
+        config = await dashboard.async_load(False)
+    except ConfigNotFound:
+        return True
+    if "views" not in config:
+        return True
+    return any(item.get("path") == view for item in config["views"])
 
 
 class VASetChangeViewIntentHandler(IntentOverrideHandler):
@@ -38,13 +56,21 @@ class VASetChangeViewIntentHandler(IntentOverrideHandler):
         # pass extra_data, so an entity_id from extra_data is used only if given.
         device_info = self.get_device_info(intent_obj)
 
-        if device_info.entry is None:
-            response = intent_obj.create_response()
-            response.async_set_speech("I could not find the satellite for that view.")
+        if (
+            device_info.entry is None
+            or device_info.entry.runtime_data.core.type not in DISPLAY_DEVICE_TYPES
+        ):
+            response = self.create_override_handler_response(intent_obj)
+            response.async_set_error(VAIntentResponseErrorCode.INCOMPATIBLE_DEVICE)
             return response
 
         # Retrieve the dashboard path now that the config entry is available
         dashboard_path = device_info.entry.runtime_data.dashboard.dashboard
+
+        if not await _view_exists(hass, dashboard_path, view):
+            response = self.create_override_handler_response(intent_obj)
+            response.async_set_error(VAIntentResponseErrorCode.NOT_FOUND)
+            return response
 
         nm = NavigationManager.get(hass, device_info.entry)
         nm.browser_navigate(f"{dashboard_path}/{view}")
