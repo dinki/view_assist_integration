@@ -43,6 +43,8 @@ class VAIntentResponseErrorCode(StrEnum):
     INCOMPATIBLE_DEVICE = "incompatible_device"
     CLIMATE_OFF = "climate_off"
     OUT_OF_RANGE = "out_of_range"
+    AREA_NOT_FOUND = "area_not_found"
+    NO_SATELLITE = "no_satellite"
 
 
 class IntentOverrideHandler(IntentHandler):

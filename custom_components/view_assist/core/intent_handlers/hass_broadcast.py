@@ -27,7 +27,7 @@ from ...helpers import (  # noqa: TID252
     get_config_entry_by_entity_id,
     get_entity_id_from_conversation_device_id,
 )
-from . import IntentOverrideHandler, IntentOverrideResponse
+from . import IntentOverrideHandler, IntentOverrideResponse, VAIntentResponseErrorCode
 
 EXCLUDED_DOMAINS: Final[set[str]] = {"voip"}
 
@@ -78,9 +78,12 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
             area_entry = area_registry.async_get_area_by_name(area_name)
             if not area_entry:
                 response = self.create_override_handler_response(intent_obj)
-                # This needs to be set as an error response so that the conversation agent can handle it as an error
-                response.async_set_speech(
-                    f"Broadcast failed. I could not find the area named {area_name}"
+                response.async_set_error(
+                    IntentResponseErrorCode.FAILED_TO_HANDLE,
+                    slots={
+                        "error": VAIntentResponseErrorCode.AREA_NOT_FOUND,
+                        "area": area_name,
+                    },
                 )
                 return response
 
@@ -128,11 +131,13 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
         # Nothing to announce to, so say so rather than reporting success.
         # FAILED_TO_HANDLE keeps the error local instead of passing it to an LLM.
         if not entities:
-            location = f" in the {area_name}" if area_name else ""
             response = self.create_override_handler_response(intent_obj)
             response.async_set_error(
                 IntentResponseErrorCode.FAILED_TO_HANDLE,
-                f"Broadcast failed. I could not find another satellite{location}",
+                slots={
+                    "error": VAIntentResponseErrorCode.NO_SATELLITE,
+                    "area": area_name,
+                },
             )
             return response
 
