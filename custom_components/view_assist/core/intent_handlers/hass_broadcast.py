@@ -9,9 +9,15 @@ from homeassistant.components.assist_satellite import (
     DOMAIN as ASSIST_SATELLITE_DOMAIN,
     AssistSatelliteEntityFeature,
 )
-from homeassistant.helpers import area_registry as ar, entity_registry as er, intent
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+    intent,
+)
 from homeassistant.helpers.intent import (
     Intent,
+    IntentResponseErrorCode,
     IntentResponseTarget,
     IntentResponseTargetType,
 )
@@ -26,6 +32,17 @@ from . import IntentOverrideHandler, IntentOverrideResponse
 EXCLUDED_DOMAINS: Final[set[str]] = {"voip"}
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _get_entity_area_id(
+    dev_reg: dr.DeviceRegistry, entry: er.RegistryEntry
+) -> str | None:
+    """Return the area of an entity, using its device's area if it has none."""
+    if entry.area_id:
+        return entry.area_id
+    if entry.device_id and (device := dev_reg.async_get(entry.device_id)):
+        return device.area_id
+    return None
 
 
 class VABroadcastIntentHandler(IntentOverrideHandler):
@@ -52,6 +69,7 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
         """Broadcast a message."""
         hass = intent_obj.hass
         ent_reg = er.async_get(hass)
+        dev_reg = dr.async_get(hass)
 
         # Get area_id for area name if provided
         area_id = None
@@ -76,7 +94,7 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
                 (entry is None)
                 or (
                     # Area id does not match
-                    area_id and (entry.area_id != area_id)
+                    area_id and (_get_entity_area_id(dev_reg, entry) != area_id)
                 )
                 or (
                     # Supports announce
@@ -106,6 +124,17 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
                 continue
 
             entities[entity] = entry
+
+        # Nothing to announce to, so say so rather than reporting success.
+        # FAILED_TO_HANDLE keeps the error local instead of passing it to an LLM.
+        if not entities:
+            location = f" in the {area_name}" if area_name else ""
+            response = self.create_override_handler_response(intent_obj)
+            response.async_set_error(
+                IntentResponseErrorCode.FAILED_TO_HANDLE,
+                f"Broadcast failed. I could not find another satellite{location}",
+            )
+            return response
 
         # Navigate all broadcasted to devices to the info view
         speech_text = intent_obj.slots["message"]["value"]
