@@ -113,7 +113,9 @@ intents:
 responses:
   intents:
     HassStartTimer:
-      va_timer_started_response: >
+      va_timer_started_response: &timer_started >
+        {% set class_words = {'timer': 'timer', 'alarm': 'alarm', 'reminder': 'reminder', 'command': 'command'} %}
+        {% set error = slots.error if slots.error is defined else none %}
         {% set class = slots.class if slots.class is defined else none %}
         {% set type = slots.type if slots.type is defined else none %}
 
@@ -136,7 +138,9 @@ responses:
 
         {# Build the response based on the class and type #}
 
-        {% if class in ['timer', 'alarm'] %}
+        {% if error == 'timer_not_set' %}
+          Failed to set {{ class_words.get(class, class) }} for {{ slots.requested }}
+        {% elif class in ['timer', 'alarm'] %}
           {% if type == 'interval' %}
             {{ class }} set for {{ duration_text }}{{ name_text }}
           {% else %}
@@ -162,21 +166,30 @@ responses:
             OK, I will {{ name }} {{ time_text }}
           {% endif %}
         {% endif %}
+      # Built-in Home Assistant timer sentences use these two names
+      default: *timer_started
+      command: *timer_started
 
     HassCancelTimer:
-      va_timer_cancelled_response: >
+      va_timer_cancelled_response: &timer_cancelled >
+        {% set plural_words = {'timer': 'timers', 'alarm': 'alarms', 'reminder': 'reminders', 'command': 'commands'} %}
+        {% set error = slots.error if slots.error is defined else none %}
         {% set class = slots.class if slots.class is defined else none %}
         {% set name = slots.name if slots.name is defined else none %}
         {% set name_text = ' named ' ~ name if name else '' %}
         {% set interval_or_timer = slots.interval_or_time if slots.interval_or_time is defined else '' %}
 
-        {% if class in ['timer','alarm'] %}
+        {% if error == 'multiple_timers' %}
+          You have multiple {{ plural_words.get(class, class) }} matching that criteria. Please specify which one to cancel.
+        {% elif class in ['timer','alarm'] %}
           OK, I have cancelled your {{ interval_or_timer }} {{ class }} {{ name_text }}
         {% elif class == 'reminder' %}
           OK, I have cancelled your {{ name }} reminder for {{ interval_or_timer }}
         {% elif class == 'command' %}
           OK, I have cancelled your {{ name_text }} command for {{ interval_or_timer }}
         {% endif %}
+      # Built-in Home Assistant timer sentences use this name
+      default: *timer_cancelled
 
     HassTimerStatus:
       va_timer_status_response: >

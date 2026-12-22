@@ -46,6 +46,8 @@ class VAIntentResponseErrorCode(StrEnum):
     AREA_NOT_FOUND = "area_not_found"
     NO_SATELLITE = "no_satellite"
     MEDIA_NOT_FOUND = "media_not_found"
+    TIMER_NOT_SET = "timer_not_set"
+    MULTIPLE_TIMERS = "multiple_timers"
 
 
 class IntentOverrideHandler(IntentHandler):

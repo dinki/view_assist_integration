@@ -17,7 +17,7 @@ from homeassistant.helpers.intent import (
 from homeassistant.util import dt as dt_util
 
 from ..timers import Duration, TimerClass, TimerHelpers, TimerManager, TimerStatus  # noqa: TID252
-from . import IntentOverrideHandler
+from . import IntentOverrideHandler, VAIntentResponseErrorCode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -157,10 +157,15 @@ class VAStartTimerIntentHandler(IntentOverrideHandler):
                     traceback.format_exc(),
                 )
 
-        response = intent_obj.create_response()
+        response = self.create_override_handler_response(intent_obj)
         response.async_set_error(
             IntentResponseErrorCode.FAILED_TO_HANDLE,
-            f"Failed to set {timer_class} for {intent_obj.slots.get('time', {}).get('value') or intent_obj.text_input}",
+            slots={
+                "error": VAIntentResponseErrorCode.TIMER_NOT_SET,
+                "class": timer_class,
+                "requested": intent_obj.slots.get("time", {}).get("value")
+                or intent_obj.text_input,
+            },
         )
         return response
 
@@ -330,9 +335,13 @@ class VACancelTimerIntentHandler(IntentOverrideHandler):
             _LOGGER.warning(
                 "Multiple timers match the provided slots. Not cancelling any timer"
             )
-            response = intent_obj.create_response()
-            response.async_set_speech(
-                f"You have multiple {matching_timers[0].timer_class}s matching that criteria. Please specify which one to cancel."
+            response = self.create_override_handler_response(intent_obj)
+            response.async_set_error(
+                IntentResponseErrorCode.FAILED_TO_HANDLE,
+                slots={
+                    "error": VAIntentResponseErrorCode.MULTIPLE_TIMERS,
+                    "class": matching_timers[0].timer_class,
+                },
             )
             return response
         raise TimerNotFoundError
