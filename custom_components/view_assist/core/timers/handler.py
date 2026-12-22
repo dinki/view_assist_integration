@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable
 import datetime as dt
 import logging
+from typing import TYPE_CHECKING, Any
 import zoneinfo
 
 from homeassistant.components.intent import (
@@ -21,6 +22,11 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.intent import (
+    INTENT_GET_STATE,
+    IntentResponse,
+    IntentResponseType,
+)
 from homeassistant.util import dt as dt_util
 
 from ...const import DEFAULT_ALARM_SOUND_FILE, DOMAIN, VACA_DOMAIN  # noqa: TID252
@@ -64,6 +70,12 @@ except ImportError:
     TimerListEventType = None
     TimerListStatus = None
     async_get_timer_list_entity = None
+
+if TYPE_CHECKING:
+    from hassil.recognize import RecognizeResult
+
+    from homeassistant.components.assist_pipeline import Pipeline
+    from homeassistant.components.assist_satellite import AssistSatelliteEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -591,24 +603,14 @@ class TimerHandler:
             )
 
         elif timer.timer_class == TimerClass.COMMAND:
-            from homeassistant.components.conversation import async_converse  # noqa: PLC0415
-
             self.hass.async_create_background_task(
-                async_converse(
-                    self.hass,
-                    timer.name,
-                    conversation_id=None,
-                    context=Context(),
-                    language=self.hass.config.language,
-                    agent_id=timer.source,
-                    device_id=timer.conversation_device_id,
-                ),
+                self._run_timer_command(timer),
                 "VA timer assist command",
             )
             # Command has been handed off to execute - nothing further sounds
             await self.cancel_timer(
                 timer_id=timer_id,
-                fire_event=False,
+                fire_event=True,
             )
 
         elif get_mic_device_domain(self.hass, timer.entity_id) == "esphome":
@@ -617,6 +619,249 @@ class TimerHandler:
         elif timer.timer_class in (TimerClass.TIMER, TimerClass.ALARM):
             await self.store.update_status(timer_id, TimerStatus.SOUNDING)
             await self._sound_timer_alarm(timer)
+
+    def _get_satellite(self, device_id: str | None) -> AssistSatelliteEntity | None:
+        """Return the assist satellite entity of a device."""
+        from homeassistant.components.assist_satellite.const import (  # noqa: PLC0415
+            DATA_COMPONENT as SATELLITE_COMPONENT,
+        )
+
+        if not device_id or not (component := self.hass.data.get(SATELLITE_COMPONENT)):
+            return None
+
+        for entry in er.async_entries_for_device(er.async_get(self.hass), device_id):
+            if entry.domain == "assist_satellite" and (
+                satellite := component.get_entity(entry.entity_id)
+            ):
+                return satellite
+        return None
+
+    def _get_pipeline(self, satellite: AssistSatelliteEntity | None) -> Pipeline | None:
+        """Return the pipeline chosen for a satellite, or the preferred pipeline."""
+        from homeassistant.components.assist_pipeline import (  # noqa: PLC0415
+            OPTION_PREFERRED,
+            async_get_pipeline,
+            async_get_pipelines,
+        )
+
+        if (
+            satellite
+            and (select_id := satellite.pipeline_entity_id)
+            and (state := self.hass.states.get(select_id))
+            and state.state != OPTION_PREFERRED
+            and (
+                pipeline := next(
+                    (
+                        p
+                        for p in async_get_pipelines(self.hass)
+                        if p.name == state.state
+                    ),
+                    None,
+                )
+            )
+        ):
+            return pipeline
+
+        try:
+            return async_get_pipeline(self.hass)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _all_targets_in_satellite_area(
+        self, response: IntentResponse, satellite: AssistSatelliteEntity | None
+    ) -> bool:
+        """Return True if all entities acted on are in the satellite's area."""
+        if (
+            satellite is None
+            or response.response_type != IntentResponseType.ACTION_DONE
+            or not response.matched_states
+        ):
+            return False
+
+        ent_reg = er.async_get(self.hass)
+        dev_reg = dr.async_get(self.hass)
+
+        def area_of(entity_id: str) -> str | None:
+            if (entry := ent_reg.async_get(entity_id)) is None:
+                return None
+            if entry.area_id:
+                return entry.area_id
+            if entry.device_id and (device := dev_reg.async_get(entry.device_id)):
+                return dr.async_get_effective_area_id(self.hass, device)
+            return None
+
+        if (satellite_area := area_of(satellite.entity_id)) is None:
+            return False
+        return all(
+            area_of(state.entity_id) == satellite_area
+            for state in response.matched_states
+        )
+
+    async def _async_announce(
+        self,
+        satellite: AssistSatelliteEntity,
+        message: str | None = None,
+        media_id: str | None = None,
+    ) -> None:
+        """Play a message or media on the satellite without a preannounce sound."""
+        data: dict[str, Any] = {"preannounce": False}
+        if message:
+            data["message"] = message
+        if media_id:
+            data["media_id"] = media_id
+        try:
+            await self.hass.services.async_call(
+                "assist_satellite",
+                "announce",
+                data,
+                target={"entity_id": satellite.entity_id},
+                blocking=True,
+            )
+        except HomeAssistantError:
+            _LOGGER.exception("Unable to announce on %s", satellite.entity_id)
+
+    async def _async_play_acknowledge(
+        self, satellite: AssistSatelliteEntity, pipeline: Pipeline | None
+    ) -> bool:
+        """Play the Assist acknowledge sound on the satellite."""
+        from homeassistant.components import tts  # noqa: PLC0415
+        from homeassistant.components.assist_pipeline.const import ACKNOWLEDGE_PATH  # noqa: PLC0415
+
+        if pipeline is None:
+            return False
+        try:
+            engine = tts.async_resolve_engine(self.hass, pipeline.tts_engine)
+            stream = tts.async_create_stream(
+                self.hass,
+                engine=engine,
+                language=pipeline.tts_language,
+                options={"voice": pipeline.tts_voice} if pipeline.tts_voice else {},
+            )
+            stream.async_override_result(ACKNOWLEDGE_PATH)
+        except HomeAssistantError, AttributeError, TypeError:
+            _LOGGER.debug("Unable to create acknowledge sound", exc_info=True)
+            return False
+
+        await self._async_announce(satellite, media_id=stream.url)
+        return True
+
+    async def _async_handle_locally(
+        self,
+        timer: Timer,
+        language: str,
+        satellite: AssistSatelliteEntity | None,
+        pipeline: Pipeline | None,
+    ) -> IntentResponse | None:
+        """Handle a command with sentence triggers and local intents, like the pipeline.
+
+        Returns None if neither matched, leaving it to the timer's agent.
+        """
+        from homeassistant.components import conversation  # noqa: PLC0415
+        from homeassistant.components.media_player import INTENT_MEDIA_SEARCH_AND_PLAY  # noqa: PLC0415
+        from homeassistant.helpers import chat_session  # noqa: PLC0415
+
+        user_input = conversation.ConversationInput(
+            text=timer.name,
+            context=Context(),
+            conversation_id=None,
+            device_id=timer.conversation_device_id,
+            satellite_id=satellite.entity_id if satellite else None,
+            language=language,
+            agent_id=timer.source,
+        )
+
+        with (
+            chat_session.async_get_chat_session(
+                self.hass, None, context=user_input.context
+            ) as session,
+            conversation.async_get_chat_log(self.hass, session, user_input) as chat_log,
+        ):
+            if (
+                trigger_text := await conversation.async_handle_sentence_triggers(
+                    self.hass, user_input, chat_log
+                )
+            ) is not None:
+                response = IntentResponse(language)
+                response.async_set_speech(trigger_text)
+                return response
+
+            if not (pipeline and pipeline.prefer_local_intents):
+                return None
+
+            def local_fallback_filter(result: RecognizeResult) -> bool:
+                return result.intent.name in (
+                    INTENT_GET_STATE,
+                    INTENT_MEDIA_SEARCH_AND_PLAY,
+                )
+
+            intent_filter = None
+            if (agent_state := self.hass.states.get(timer.source)) and (
+                agent_state.attributes.get("supported_features", 0)
+                & conversation.ConversationEntityFeature.CONTROL
+            ):
+                # Leave sentences that interfere with an LLM that can control HA to it
+                intent_filter = local_fallback_filter
+
+            return await conversation.async_handle_intents(
+                self.hass, user_input, chat_log, intent_filter=intent_filter
+            )
+
+    async def _run_timer_command(self, timer: Timer) -> None:
+        """Run the delayed command of a finished timer and play the response.
+
+        Like the Assist pipeline, try sentence triggers and, if the device's
+        pipeline prefers local intents, local intents before the timer's agent.
+        The response is played on the device, as an acknowledge sound when all
+        targets are in the device's area, otherwise as the spoken response.
+        """
+        from homeassistant.components.conversation import (  # noqa: PLC0415
+            HOME_ASSISTANT_AGENT,
+            async_converse,
+        )
+
+        language = (timer.extra_info or {}).get("language") or self.hass.config.language
+        device_id = timer.conversation_device_id
+        satellite = self._get_satellite(device_id)
+        pipeline = self._get_pipeline(satellite)
+
+        try:
+            response = None
+            if timer.source != HOME_ASSISTANT_AGENT:
+                response = await self._async_handle_locally(
+                    timer, language, satellite, pipeline
+                )
+            handled_locally = (
+                response is not None or timer.source == HOME_ASSISTANT_AGENT
+            )
+            if response is None:
+                result = await async_converse(
+                    self.hass,
+                    timer.name,
+                    conversation_id=None,
+                    context=Context(),
+                    language=language,
+                    agent_id=timer.source,
+                    device_id=device_id,
+                )
+                response = result.response
+        except Exception:
+            _LOGGER.exception("Timer command %s failed", timer.name)
+            return
+
+        speech = response.speech.get("plain", {}).get("speech", "")
+        if response.response_type == IntentResponseType.ERROR:
+            _LOGGER.warning("Timer command %s failed: %s", timer.name, speech)
+
+        if satellite is None:
+            return
+        if (
+            handled_locally
+            and self._all_targets_in_satellite_area(response, satellite)
+            and await self._async_play_acknowledge(satellite, pipeline)
+        ):
+            return
+        if speech:
+            await self._async_announce(satellite, message=speech)
 
     async def _repeat_reminder_announcement(self, timer_id: str) -> None:
         """Repeat a reminder announcement until the reminder is cancelled."""
