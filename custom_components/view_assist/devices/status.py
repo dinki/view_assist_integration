@@ -457,6 +457,7 @@ class StatusManager(DeviceModule, Status):
             if "view_data" in payload and payload.get("view_data"):
                 if self.view_data:
                     self.view_data.update(payload.get("view_data"))
+                    self._on_set_view_data(self.view_data)
                 else:
                     self.view_data = payload.get("view_data")
             self.register_activity()
