@@ -3,6 +3,16 @@ lists:
   source:
     wildcard: true
 
+expansion_rules:
+  # <the> and <track> come from Home Assistant
+  music_turn_off: "(turn off|disable)"
+  music_this: "(this|the)"
+  music_what: "(music|queue|playback|song)"
+  music_move: "(move|transfer|send)"
+  music_speaker: "(speaker|device|room)"
+  music_join: "(join|add|group|sync)"
+  music_to_group: "to [the] (group|music)"
+
 intents:
   ViewAssistMusicShuffle:
     data:
@@ -15,7 +25,7 @@ intents:
           shuffle_setting: "on"
       - sentences:
           - "shuffle off"
-          - "(turn off|disable) shuffle"
+          - "<music_turn_off> shuffle"
           - "turn shuffle off"
           - "stop shuffling"
         slots:
@@ -24,20 +34,20 @@ intents:
     data:
       - sentences:
           - "repeat off"
-          - "(turn off|disable) repeat"
+          - "<music_turn_off> repeat"
           - "turn repeat off"
           - "stop repeating"
         slots:
           repeat_mode: "off"
       - sentences:
           - "repeat one"
-          - "repeat (this|the) (song|track)"
+          - "repeat <music_this> (song|track)"
         slots:
           repeat_mode: "one"
       - sentences:
           - "repeat all"
           - "repeat everything"
-          - "repeat (this|the) album"
+          - "repeat <music_this> album"
           - "repeat the (queue|playlist)"
         slots:
           repeat_mode: "all"
@@ -70,11 +80,11 @@ intents:
   ViewAssistMusicTransfer:
     data:
       - sentences:
-          - "(move|transfer|send|bring) [the] (music|queue|playback|song) (here|to this (room|speaker|device)) [too]"
+          - "(<music_move>|bring) [the] <music_what> (here|to this <music_speaker>) [too]"
       - sentences:
-          - "(move|transfer|send) [the] (music|queue|playback|song) to [<the>] {area} [(speaker|device|room)]"
+          - "<music_move> [the] <music_what> to [<the>] {area} [<music_speaker>]"
       - sentences:
-          - "(move|transfer|send) [the] (music|queue|playback|song) to [<the>] {name} [(speaker|device|room)]"
+          - "<music_move> [the] <music_what> to [<the>] {name} [<music_speaker>]"
         requires_context:
           domain: media_player
   ViewAssistMusicJoin:
@@ -85,9 +95,9 @@ intents:
           - "play [the] music here [too]"
           - "play here as well"
       - sentences:
-          - "(join|add|group|sync) [<the>] {area} [(speaker|device|room)] [to [the] (group|music)]"
+          - "<music_join> [<the>] {area} [<music_speaker>] [<music_to_group>]"
       - sentences:
-          - "(join|add|group|sync) [<the>] {name} [(speaker|device|room)] [to [the] (group|music)]"
+          - "<music_join> [<the>] {name} [<music_speaker>] [<music_to_group>]"
         requires_context:
           domain: media_player
   ViewAssistMusicUnjoin:
@@ -95,7 +105,7 @@ intents:
       - sentences:
           - "unjoin"
           - "leave [the] group"
-          - "ungroup [this] [(room|speaker|device)]"
+          - "ungroup [this] [<music_speaker>]"
           - "stop joining"
   ViewAssistMusicPlayRandom:
     data:

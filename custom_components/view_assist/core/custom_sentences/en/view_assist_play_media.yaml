@@ -3,87 +3,96 @@ lists:
   artist:
     wildcard: true
 
+expansion_rules:
+  # <the> comes from Home Assistant
+  play_queue: "(queue|cue|Q)"
+  play_add: "(add|append)"
+  play_to_queue: "to [the] [end of [the]] queue"
+  play_start: "(play|start)"
+  play_in_area: "in [<the>] {area}"
+  play_on_player: "on [<the>] {name} [<play_in_area>]"
+
 intents:
   HassMediaSearchAndPlay:
     data:
       - sentences:
-          - "(queue|cue|Q) {search_query}"
-          - "(queue|cue|Q) [the] {media_class} {search_query}"
-          - "(queue|cue|Q) {search_query} {media_class}"
+          - "<play_queue> {search_query}"
+          - "<play_queue> [the] {media_class} {search_query}"
+          - "<play_queue> {search_query} {media_class}"
         slots:
           enqueue: "next"
       - sentences:
-          - "(add|append) {search_query} to [the] [end of [the]] queue"
-          - "(add|append) [the] {media_class} {search_query} [to [the] [end of [the]] queue]"
-          - "(add|append) {search_query} by {artist}"
+          - "<play_add> {search_query} <play_to_queue>"
+          - "<play_add> [the] {media_class} {search_query} [<play_to_queue>]"
+          - "<play_add> {search_query} by {artist}"
         slots:
           enqueue: "add"
       - sentences:
-          - "(queue|cue|Q) {search_query} on [<the>] {name} [in [<the>] {area}]"
-          - "(queue|cue|Q) [the] {media_class} {search_query} on [<the>] {name} [in [<the>] {area}]"
-          - "(queue|cue|Q) {search_query} {media_class} on [<the>] {name} [in [<the>] {area}]"
+          - "<play_queue> {search_query} <play_on_player>"
+          - "<play_queue> [the] {media_class} {search_query} <play_on_player>"
+          - "<play_queue> {search_query} {media_class} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
           enqueue: "next"
       - sentences:
-          - "(add|append) {search_query} to [the] [end of [the]] queue on [<the>] {name} [in [<the>] {area}]"
-          - "(add|append) [the] {media_class} {search_query} [to [the] [end of [the]] queue] on [<the>] {name} [in [<the>] {area}]"
-          - "(add|append) {search_query} by {artist} on [<the>] {name} [in [<the>] {area}]"
+          - "<play_add> {search_query} <play_to_queue> <play_on_player>"
+          - "<play_add> [the] {media_class} {search_query} [<play_to_queue>] <play_on_player>"
+          - "<play_add> {search_query} by {artist} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
           enqueue: "add"
       - sentences:
-          - "(play|start) [a] radio [mode] (based on|for|from) {search_query} [in [<the>] {area}]"
+          - "<play_start> [a] radio [mode] (based on|for|from) {search_query} [<play_in_area>]"
         slots:
           radio_mode: true
           media_class: "artist"
       - sentences:
-          - "(play|start) [a] radio [mode] (based on|for|from) {search_query} on [<the>] {name} [in [<the>] {area}]"
+          - "<play_start> [a] radio [mode] (based on|for|from) {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
           radio_mode: true
           media_class: "artist"
       - sentences:
-          - "(play|start) [the] radio station {search_query} [in [<the>] {area}]"
+          - "<play_start> [the] radio station {search_query} [<play_in_area>]"
         slots:
           media_class: "radio"
       - sentences:
-          - "(play|start) [the] radio station {search_query} on [<the>] {name} [in [<the>] {area}]"
+          - "<play_start> [the] radio station {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
           media_class: "radio"
       - sentences:
-          - "play songs by {search_query} [in [<the>] {area}]"
+          - "play songs by {search_query} [<play_in_area>]"
         slots:
           media_class: "artist"
       - sentences:
-          - "play songs by {search_query} on [<the>] {name} [in [<the>] {area}]"
+          - "play songs by {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
           media_class: "artist"
       - sentences:
-          - "start [the] {search_query} playlist [in [<the>] {area}]"
-          - "start [the] playlist {search_query} [in [<the>] {area}]"
+          - "start [the] {search_query} playlist [<play_in_area>]"
+          - "start [the] playlist {search_query} [<play_in_area>]"
         slots:
           media_class: "playlist"
       - sentences:
-          - "start [the] {search_query} playlist on [<the>] {name} [in [<the>] {area}]"
-          - "start [the] playlist {search_query} on [<the>] {name} [in [<the>] {area}]"
+          - "start [the] {search_query} playlist <play_on_player>"
+          - "start [the] playlist {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
           media_class: "playlist"
       - sentences:
-          - "play [the] album {search_query} [in [<the>] {area}]"
+          - "play [the] album {search_query} [<play_in_area>]"
         slots:
           media_class: "album"
       - sentences:
-          - "play [the] album {search_query} on [<the>] {name} [in [<the>] {area}]"
+          - "play [the] album {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
