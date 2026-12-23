@@ -1,7 +1,7 @@
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc18"
+const version = "1.0.32-rc19"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
