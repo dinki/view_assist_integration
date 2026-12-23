@@ -13,6 +13,8 @@ Every provider is read the same way:
 - Hourly data is used first, then twice daily, then the provider's own daily values.
   A step is only used when the one before it has no data for the window.
 - Times already past are ignored, so a period that is partly over uses what is left.
+- When today's period is over, a forecast rolls on to the next one: tomorrow for a high
+  or an outlook, tonight for a low.
 
 Speech text is not written here. Functions return numbers and band keys, and the
 sentence file turns them into words.
@@ -477,6 +479,20 @@ def current_slots(state: State) -> dict[str, Any]:
     }
 
 
+def next_forecast_day(
+    measure: str, day_label: str, day: date, now: datetime
+) -> tuple[str, date]:
+    """Return the day to answer for, moving on when the day's period is over."""
+    if day_label == "tonight":
+        return day_label, day
+    if measure == "low":
+        if night_low_window(day).end <= now:
+            return "tonight", day
+    elif part_window(day, "day").end <= now:
+        return "tomorrow", day + timedelta(days=1)
+    return day_label, day
+
+
 def forecast_slots(
     fc: Forecasts,
     measure: str,
@@ -489,6 +505,7 @@ def forecast_slots(
         **error_slots(None),
         "measure": measure,
         "day": day_label,
+        "rolled": False,
         "value": None,
         "high": None,
         "low": None,
@@ -500,10 +517,12 @@ def forecast_slots(
     if day is None or not fc.has_any():
         return {**slots, "error": "no_data"}
 
+    asked_label = day_label
+    day_label, day = next_forecast_day(measure, day_label, day, now)
+    slots.update(day=day_label, rolled=day_label != asked_label)
+
     if measure == "high":
         window = part_window(day, "day")
-        if window.end <= now:
-            return {**slots, "error": "passed"}
         measured = window_temperature(fc, window, now, "high", day)
         if measured.value is None:
             return {**slots, "error": "no_data"}
@@ -512,8 +531,6 @@ def forecast_slots(
     if measure == "low":
         low_day = day + timedelta(days=1) if day_label == "tonight" else day
         window = night_low_window(low_day)
-        if window.end <= now:
-            return {**slots, "error": "passed"}
         measured = window_temperature(fc, window, now, "low", low_day)
         if measured.value is None:
             return {**slots, "error": "no_data"}
@@ -522,8 +539,6 @@ def forecast_slots(
     # Outlook: conditions, high and low, and rain for the day, or the night for "tonight"
     tonight = day_label == "tonight"
     window = part_window(day, "night") if tonight else part_window(day, "day")
-    if window.end <= now:
-        return {**slots, "error": "passed"}
 
     chance = window_chance(fc, window, now, window.start.date())
     if chance.seen == 0:

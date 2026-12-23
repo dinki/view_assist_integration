@@ -66,6 +66,7 @@ expansion_rules:
   weather_where: "[in {weather}]"
   weather_forecast_day: "[<the>] ({day:forecast_day}|{weather_tonight:forecast_day})"
   weather_forecast_when: "[<weather_forecast_day>] <weather_where>"
+  weather_day_where: "[for] [on] <weather_forecast_day> <weather_where>"
   weather_rain_when: "[on] [[<the>] {day}] [{part}] <weather_where>"
 
 intents:
@@ -81,18 +82,22 @@ intents:
       - slots:
           measure: "high"
         sentences:
-          - "<weather_what_will> [<the>] [<weather_forecasted>] high [temperature] [for] <weather_forecast_when>"
+          - "<weather_what_will> [<the>] [<weather_forecasted>] high [temperature] [be] [for] <weather_forecast_when>"
+          - "[<the>] [<weather_forecasted>] high [temperature] <weather_day_where>"
           - "how hot will it (be|get) <weather_forecast_when>"
       - slots:
           measure: "low"
         sentences:
-          - "<weather_what_will> [<the>] [<weather_forecasted>] low [temperature] [for] <weather_forecast_when>"
+          - "<weather_what_will> [<the>] [<weather_forecasted>] low [temperature] [be] [for] <weather_forecast_when>"
+          - "[<the>] [<weather_forecasted>] low [temperature] <weather_day_where>"
           - "how cold will it (be|get) <weather_forecast_when>"
       - slots:
           measure: "outlook"
         sentences:
           - "<weather_what_will> [<the>] <weather_forecast> [like] [for] <weather_forecast_when>"
           - "[<the>] forecast [for] <weather_forecast_when>"
+          - "[<weather_what_will>] [<the>] temperature [be] <weather_day_where>"
+          - "[<weather_how_is>|<weather_what_will>] [<the>] weather [be] [like] <weather_day_where>"
   ViewAssistWeatherRain:
     data:
       - slots:
@@ -131,12 +136,11 @@ responses:
         {% if slots.error == 'not_found' %}Sorry, I couldn't find {{ slots.name }}.
         {% elif slots.error == 'no_entity' %}I can't find a weather entity to check.
         {% elif slots.error == 'unsupported' %}That weather entity doesn't give a forecast I can use.
-        {% elif slots.error == 'passed' %}That time has already passed.
         {% elif slots.error == 'no_data' %}Sorry, I don't have a forecast for that.
         {% elif slots.measure == 'high' %}The forecasted high {{ when }} is {{ slots.value }} degrees.
         {% elif slots.measure == 'low' %}The forecasted low {{ when }} is {{ slots.value }} degrees.
-        {% else %}{{ title }}{% if slots.condition %} will be {{ condition_words.get(slots.condition, slots.condition) }}{% endif %}{% if slots.high is not none %}, with a high of {{ slots.high }} degrees{% endif %}{% if slots.low is not none %}{% if slots.high is not none %} and{% else %}, with{% endif %} a low of {{ slots.low }} degrees{% endif %}.
-        {% if slots.rain_band == 'slight' %}There's a slight chance of {{ slots.rain_word }}{% if slots.rain_chance is not none %}, about {{ slots.rain_chance }} percent{% endif %}{% elif slots.rain_band == 'scattered' %}Scattered {{ slots.rain_word }} showers are possible{% elif slots.rain_band == 'likely' %}{{ slots.rain_word|capitalize }} is likely{% elif slots.rain_band == 'heavy' %}Heavy {{ slots.rain_word }} is expected{% endif %}{% if slots.rain_band != 'slight' and slots.rain_chance is not none %}, with a {{ slots.rain_chance }} percent chance{% endif %}{% if slots.rain_band in ['slight', 'scattered', 'likely', 'heavy'] %}.{% endif %}
+        {% else %}{{ title }}{% if slots.condition %}{% if slots.rolled %}'s forecast is {% else %} will be {% endif %}{{ condition_words.get(slots.condition, slots.condition) }}{% endif %}{% if slots.high is not none %}, with a high of {{ slots.high }} degrees{% endif %}{% if slots.low is not none %}{% if slots.high is not none %} and{% else %}, with{% endif %} a low of {{ slots.low }} degrees{% endif %}.
+        {% if slots.rain_band == 'slight' %}There's a slight chance of {{ slots.rain_word }}{% if slots.rain_chance is not none %}, about {{ slots.rain_chance }} percent{% endif %}{% elif slots.rain_band == 'scattered' %}Scattered {{ slots.rain_word }} showers are possible{% elif slots.rain_band == 'likely' %}{{ slots.rain_word|capitalize }} is likely{% elif slots.rain_band == 'heavy' %}Heavy {{ slots.rain_word }} is expected{% endif %}{% if slots.rain_band in ['scattered', 'likely', 'heavy'] and slots.rain_chance is not none %}, with a {{ slots.rain_chance }} percent chance{% endif %}{% if slots.rain_band in ['slight', 'scattered', 'likely', 'heavy'] %}.{% endif %}
         {% endif %}
     ViewAssistWeatherRain:
       default: >
