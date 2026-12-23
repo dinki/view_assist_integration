@@ -59,7 +59,12 @@ JSMODULES = [
         "name": "View Assist Helper",
         "filename": "view_assist.js",
         "version": "1.0.32-rc18",
-    }
+    },
+    {
+        "name": "View Assist Card",
+        "filename": "view_assist_card.js",
+        "version": "0.1.10",
+    },
 ]
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
