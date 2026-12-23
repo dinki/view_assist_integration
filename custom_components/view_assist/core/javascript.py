@@ -89,7 +89,18 @@ class JSModuleRegistration:
         ]
 
         for module in JSMODULES:
-            url = f"{JS_URL}/{module.get('filename')}"
+            filename = module.get("filename")
+            if not await self.hass.async_add_executor_job(
+                self._module_file_exists, filename
+            ):
+                _LOGGER.error(
+                    "Unable to register %s as the file %s does not exist",
+                    module.get("name"),
+                    filename,
+                )
+                continue
+
+            url = f"{JS_URL}/{filename}"
 
             card_registered = False
 
@@ -131,6 +142,12 @@ class JSModuleRegistration:
                 await self.lovelace.resources.async_create_item(
                     {"res_type": "module", "url": url + "?v=" + module.get("version")}
                 )
+
+    def _module_file_exists(self, filename: str) -> bool:
+        """Return True if the javascript module file exists."""
+        return Path(
+            self.hass.config.path(f"custom_components/{DOMAIN}/js_modules", filename)
+        ).is_file()
 
     def _get_resource_path(self, url: str):
         return url.split("?")[0]

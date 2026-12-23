@@ -21,7 +21,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event
 
 from ..const import DEVICES, DOMAIN  # noqa: TID252
-from ..helpers import get_mute_switch_entity_id  # noqa: TID252
+from ..helpers import get_mute_switch_entity_id, get_night_mode_switch_entity_id  # noqa: TID252
 from ..typed import VAConfigEntry, VAEvent, VAEventType  # noqa: TID252
 from .base import DeviceModule
 
@@ -72,6 +72,20 @@ class EntityListeners(DeviceModule):
                     self._config,
                     mute_switch,
                     VAEventType.MICROPHONE_STATE_CHANGE,
+                )
+            )
+
+        # Add VACA night mode switch listener
+        if night_switch := get_night_mode_switch_entity_id(
+            self._hass, self._rt.core.mic_device
+        ):
+            _LOGGER.debug("Listening for night mode switch %s", night_switch)
+            self.listeners.append(
+                EntityStateChangeHandler(
+                    self._hass,
+                    self._config,
+                    night_switch,
+                    VAEventType.NIGHT_MODE_STATE_CHANGE,
                 )
             )
 
@@ -241,7 +255,7 @@ class VolumeChangeHandler(EntityStateChangeHandler):
             return None
         try:
             return round(float(level) * 100)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
 
     def _validate_event(self, event: Event[EventStateChangedData]) -> bool:

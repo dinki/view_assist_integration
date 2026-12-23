@@ -20,7 +20,7 @@ from .const import (
     HASSMIC_DOMAIN,
     OVERLAY_FILE_NAME,
     REMOTE_ASSIST_DISPLAY_DOMAIN,
-    VAMode,
+    VACA_DOMAIN,
 )
 from .typed import DISPLAY_DEVICE_TYPES, VAConfigEntry, VADisplayType, VAType
 
@@ -322,6 +322,26 @@ def get_mute_switch_entity_id(hass: HomeAssistant, mic_entity_id: str) -> str | 
         for entity in device_entities:
             if entity.domain == "switch" and entity.entity_id.endswith(
                 ("_mute", "_mic", "_microphone")
+            ):
+                return entity.entity_id
+    return None
+
+
+def get_night_mode_switch_entity_id(
+    hass: HomeAssistant, mic_entity_id: str
+) -> str | None:
+    """Get the VACA night mode switch entity id relating to the mic entity."""
+    entity_registry = er.async_get(hass)
+    if (mic_entity := entity_registry.async_get(mic_entity_id)) and (
+        mic_entity.platform == VACA_DOMAIN
+    ):
+        for entity in er.async_entries_for_device(
+            entity_registry, mic_entity.device_id
+        ):
+            if (
+                entity.domain == "switch"
+                and entity.platform == VACA_DOMAIN
+                and (entity.unique_id or "").endswith("-night_mode")
             ):
                 return entity.entity_id
     return None
