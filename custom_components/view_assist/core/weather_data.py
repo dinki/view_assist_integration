@@ -15,6 +15,7 @@ Every provider is read the same way:
 - Times already past are ignored, so a period that is partly over uses what is left.
 - When today's period is over, a forecast rolls on to the next one: tomorrow for a high
   or an outlook, tonight for a low.
+- A question about a clock time is answered from the hourly entry that covers it.
 
 Speech text is not written here. Functions return numbers and band keys, and the
 sentence file turns them into words.
@@ -24,7 +25,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -54,6 +55,7 @@ PART_HOURS = {
 }
 # A twice daily entry covers the 12 hours after its start time
 TWICE_DAILY_SPAN = timedelta(hours=12)
+HOURLY_SPAN = timedelta(hours=1)
 
 RAIN_CONDITIONS = frozenset({"rainy", "pouring", "lightning-rainy"})
 SNOW_CONDITIONS = frozenset({"snowy", "snowy-rainy"})
@@ -99,6 +101,27 @@ class Entry:
     temperature: float | None
     templow: float | None
     precip_prob: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class ClockTime:
+    """A spoken clock time. The meridiem is "am", "pm" or None if it was not said."""
+
+    hour: int
+    minute: int = 0
+    meridiem: str | None = None
+
+    def options(self) -> list[time]:
+        """Return the times of day this can mean, earliest first."""
+        if not 1 <= self.hour <= 12:
+            return [time(self.hour, self.minute)]
+        morning = time(self.hour % 12, self.minute)
+        evening = time(self.hour % 12 + 12, self.minute)
+        if self.meridiem == "am":
+            return [morning]
+        if self.meridiem == "pm":
+            return [evening]
+        return [morning, evening]
 
 
 @dataclass(slots=True)
@@ -189,6 +212,53 @@ def resolve_day(label: str | None, today: date) -> date | None:
         ahead = (WEEKDAYS.index(label) - today.weekday()) % 7
         return today + timedelta(days=ahead)
     return None
+
+
+def resolve_moment(
+    clock: ClockTime, day_label: str | None, now: datetime
+) -> datetime | None:
+    """Turn a clock time and an optional day into a moment, or None if it has passed.
+
+    With no day it is the next time the clock shows that time. With a later day and
+    no am or pm it is the one between 7 AM and 7 PM.
+    """
+    today = now.date()
+    tomorrow = today + timedelta(days=1)
+    # The current hour still counts as upcoming, as it does for windows
+    floor = now.replace(minute=0, second=0, microsecond=0)
+
+    def upcoming(*days: date) -> list[datetime]:
+        moments = [
+            datetime.combine(day, option, tzinfo=now.tzinfo)
+            for day in days
+            for option in clock.options()
+        ]
+        return [moment for moment in moments if moment >= floor]
+
+    day = resolve_day(day_label, today)
+    if day is None:
+        return None
+    if day_label is None:
+        return next(iter(upcoming(today, tomorrow)), None)
+    if day_label == "tonight":
+        # Before 6 AM, "tonight" is the night already under way
+        night = part_window(
+            today if now.hour >= 6 else today - timedelta(days=1), "night"
+        )
+        matches = upcoming(today, tomorrow)
+        return next((m for m in matches if night.contains(m)), None)
+
+    matches = upcoming(day)
+    if day == today or len(matches) < 2:
+        return next(iter(matches), None)
+    return next(m for m in matches if 7 <= m.hour < 19)
+
+
+def moment_day_label(moment: datetime, day_label: str | None, now: datetime) -> str:
+    """Return the day to speak for a moment."""
+    if day_label is not None:
+        return day_label
+    return "today" if moment.date() == now.date() else "tomorrow"
 
 
 # ---------------------------------------------------------------------------
@@ -419,6 +489,14 @@ def window_chance(fc: Forecasts, window: Window, now: datetime, day: date) -> Ch
     )
 
 
+def moment_entry(fc: Forecasts, moment: datetime) -> Entry | None:
+    """Return the hourly entry that covers a moment."""
+    for entry in fc.hourly:
+        if entry.start <= moment < entry.start + HOURLY_SPAN:
+            return entry
+    return None
+
+
 def precip_word(conditions: list[str], asked: str | None) -> str:
     """Return "rain" or "snow" for the answer."""
     if asked in ("rain", "snow"):
@@ -605,5 +683,47 @@ def rain_slots(
         **slots,
         "rain_band": band,
         "rain_word": word,
+        "rain_chance": _round(percent),
+    }
+
+
+def moment_slots(
+    fc: Forecasts,
+    clock: ClockTime,
+    day_label: str | None,
+    asked: str | None,
+    now: datetime,
+) -> dict[str, Any]:
+    """Return speech slots for the weather, or the rain or snow chance, at a clock time."""
+    slots: dict[str, Any] = {
+        **error_slots(None),
+        "measure": "time",
+        "day": day_label or "today",
+        "part": None,
+    }
+    moment = resolve_moment(clock, day_label, now)
+    if moment is None:
+        return {**slots, "error": "passed"}
+    entry = moment_entry(fc, moment)
+    if entry is None:
+        return {**slots, "error": "no_data"}
+
+    conditions = [entry.condition] if entry.condition else []
+    band = chance_band(entry.precip_prob, conditions)
+    percent = entry.precip_prob
+    # Asked about snow with no snow forecast: say so, and do not quote a rain chance
+    if asked == "snow" and entry.condition not in SNOW_CONDITIONS:
+        band = "none"
+        percent = None
+
+    return {
+        **slots,
+        "day": moment_day_label(moment, day_label, now),
+        "clock_hour": moment.hour,
+        "clock_minute": moment.minute,
+        "condition": entry.condition,
+        "temperature": _round(entry.temperature),
+        "rain_band": band,
+        "rain_word": precip_word(conditions, asked),
         "rain_chance": _round(percent),
     }
