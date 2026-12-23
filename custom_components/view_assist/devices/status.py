@@ -439,6 +439,11 @@ class StatusManager(DeviceModule, Status):
                 else:
                     menu_manager.remove_items(items=["mic"], menu=False)
 
+        # Handle night mode change
+        elif event_type == VAEventType.NIGHT_MODE_STATE_CHANGE:
+            self.night_mode = event.payload.get("state") == STATE_ON
+            self.force_activity_timeout()
+
         # Handle intent updates
         elif event_type == VAEventType.INTENT_UPDATE:
             # Process intent update payload
