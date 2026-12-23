@@ -495,17 +495,26 @@ class StatusManager(DeviceModule, Status):
         """Handle a set state action call for the device."""
         # Implement the logic to handle the set state action call here
         # Return True if the action was successfully handled, False otherwise
+        call_schedule_update = False
         for name, value in data.items():
             if hasattr(self, name):
                 _LOGGER.debug("Setting %s to %s for %s", name, value, self.entity_id)
                 setattr(self, name, value)
                 continue
 
-            _LOGGER.debug("Handling extra data for %s: %s", name, value)
-            if value:
+            if value is not None:
+                _LOGGER.debug(
+                    "Setting extra data for %s: %s on %s", name, value, self.entity_id
+                )
                 self.extra_data[name] = value
+                call_schedule_update = True
             else:
+                _LOGGER.debug("Clearing extra data for %s on %s", name, self.entity_id)
                 self.extra_data.pop(name, None)
+                call_schedule_update = True
+
+        if call_schedule_update:
+            self._schedule_notify_status_update()
 
     def _on_set_mode(self, value: str) -> bool:
         """Set the current mode of the device."""
