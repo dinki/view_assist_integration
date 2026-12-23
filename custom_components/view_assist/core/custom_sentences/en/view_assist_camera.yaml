@@ -6,14 +6,14 @@ intents:
   ViewAssistDisplayCamera:
     data:
       - sentences:
-          - "<show> [me] [my|the] {area} <camera>"
-          - "<show> [me] all [my|the] <camera>"
+          - "<show_me> [<the>] {area} <camera>"
+          - "<show_me> all [<the>] <camera>"
         name_domains:
           - "camera"
   ViewAssistCancelCamera:
     data:
       - sentences:
-          - "(cancel|stop) (my|the) <camera>"
+          - "(cancel|stop) <the> <camera>"
 
 responses:
   intents:

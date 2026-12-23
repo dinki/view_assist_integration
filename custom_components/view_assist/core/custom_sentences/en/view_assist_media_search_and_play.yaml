@@ -1,0 +1,25 @@
+language: "en"
+intents: {}
+responses:
+  intents:
+    HassMediaSearchAndPlay:
+      default: >
+        {% set class_words = {'album': 'album', 'artist': 'artist', 'playlist': 'playlist', 'podcast': 'podcast', 'radio': 'radio'} %}
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set search_query = slots.search_query if slots.search_query is defined else none %}
+        {% set media_class = slots.media_class if slots.media_class is defined else none %}
+        {% set media_name = slots.media_name if slots.media_name is defined else none %}
+        {% set media_artist = slots.media_artist if slots.media_artist is defined else none %}
+
+        {% if error == 'media_not_found' %}
+            Sorry, I couldn't find any results for '{{ search_query }}'
+        {% else %}
+            {% if media_class and media_class != 'track' %}
+              Playing the {{ class_words.get(media_class, media_class) }}, {{ media_name }}
+            {% else %}
+              Playing {{ media_name }}
+            {% endif %}
+            {% if media_artist %}
+              by {{ media_artist }}
+            {% endif %}
+        {% endif %}

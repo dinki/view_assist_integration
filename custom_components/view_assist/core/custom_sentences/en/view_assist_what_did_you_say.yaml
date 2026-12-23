@@ -1,8 +1,5 @@
 language: "en"
 
-expansion_rules:
-  the: "(the|my|our)"
-
 skip_words:
   - "please"
   - "can you"

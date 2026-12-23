@@ -3,13 +3,16 @@ lists:
   person:
     wildcard: true
 
+expansion_rules:
+  locate_name: "[<the>] {name}"
+
 intents:
   ViewAssistLocatePerson:
     data:
       - sentences:
-          - "<where_is> [<the>|my] {name}"
-          - "where can I find [<the>] {name}"
-          - "(locate|map) [my] {name}"
+          - "<where_is> <locate_name>"
+          - "where can I find <locate_name>"
+          - "(locate|map) <locate_name>"
 
 responses:
   intents:

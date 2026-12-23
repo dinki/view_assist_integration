@@ -1,8 +1,10 @@
 """Timer manager for View Assist."""
 
 import asyncio
+from collections.abc import Callable
 import datetime as dt
 import logging
+from typing import TYPE_CHECKING, Any
 import zoneinfo
 
 from homeassistant.components.intent import (
@@ -13,8 +15,18 @@ from homeassistant.components.intent import (
 )
 from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import Context, Event, HomeAssistant
-from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.intent import (
+    INTENT_GET_STATE,
+    IntentResponse,
+    IntentResponseType,
+)
 from homeassistant.util import dt as dt_util
 
 from ...const import DEFAULT_ALARM_SOUND_FILE, DOMAIN, VACA_DOMAIN  # noqa: TID252
@@ -39,7 +51,38 @@ from .typed import (
     TimerStatus,
 )
 
+try:
+    # HA 2026.12+ - HA VPE/ESPHome timers live in a timer list entity
+    from homeassistant.components.timer_list import (
+        DOMAIN as TIMER_LIST_DOMAIN,
+        TimerItem,
+        TimerListEntity,
+        TimerListEvent,
+        TimerListEventType,
+        TimerStatus as TimerListStatus,
+        async_get_timer_list_entity,
+    )
+except ImportError:
+    TIMER_LIST_DOMAIN = "timer_list"
+    TimerItem = None
+    TimerListEntity = None
+    TimerListEvent = None
+    TimerListEventType = None
+    TimerListStatus = None
+    async_get_timer_list_entity = None
+
+if TYPE_CHECKING:
+    from hassil.recognize import RecognizeResult
+
+    from homeassistant.components.assist_pipeline import Pipeline
+    from homeassistant.components.assist_satellite import AssistSatelliteEntity
+
 _LOGGER = logging.getLogger(__name__)
+
+# Remaining seconds below which a timer list finishing is the timer expiring naturally
+_LIST_FINISH_TOLERANCE = 2
+
+_VA_ONLY_TIMER_CLASSES = (TimerClass.COMMAND, TimerClass.REMINDER)
 
 
 class TimerHandler:
@@ -55,6 +98,11 @@ class TimerHandler:
         self.timer_tasks: dict[str, asyncio.Task] = {}
         self.sounding_tasks: dict[str, asyncio.Task] = {}
         self._remove_alarm_stop_listener = None
+
+        # VA timer id -> (timer list entity, timer list timer id) for timers on
+        # devices whose timers live in a timer list entity (HA 2026.12+)
+        self._list_timers: dict[str, tuple[TimerListEntity, str]] = {}
+        self._list_unsubs: dict[str, tuple[TimerListEntity, Callable[[], None]]] = {}
 
     async def start(self):
         """Start the timer handler."""
@@ -95,6 +143,15 @@ class TimerHandler:
         self.timer_tasks = {}
         self.sounding_tasks = {}
 
+        # Timer list timers outlive this handler, so remove them to avoid
+        # duplicates when the timers are restarted
+        for _, unsub in self._list_unsubs.values():
+            unsub()
+        self._list_unsubs = {}
+        list_timers, self._list_timers = self._list_timers, {}
+        for entity, list_timer_id in list_timers.values():
+            await self._async_list_call(entity.async_cancel_timer, list_timer_id)
+
     async def add_timer(self, timer: Timer, start: bool = True) -> tuple:
         """Add timer to store."""
 
@@ -118,6 +175,10 @@ class TimerHandler:
     async def start_timer(self, timer: Timer):
         """Start timer running."""
 
+        if timer.status == TimerStatus.PAUSED:
+            # A paused timer is resumed when restarted, e.g. after an HA restart
+            self._set_resumed(timer, self._get_paused_remaining(timer))
+
         total_seconds = round(timer.timer_info.expires_at - dt_util.now().timestamp())
 
         # Fire event if total seconds -ve
@@ -125,47 +186,15 @@ class TimerHandler:
         if total_seconds < 1:
             await self._timer_finished(timer.id)
         else:
-            if (
-                timer.timer_info.pre_expire_warning
-                and timer.timer_info.pre_expire_warning >= total_seconds
-            ):
-                # Create task to wait for timer duration with no warning
-                self.timer_tasks[timer.id] = self.config.async_create_background_task(
-                    self.hass,
-                    self._wait_for_timer(
-                        timer.id,
-                        total_seconds,
-                        timer.timer_info.expires_at,
-                        fire_warning=False,
-                    ),
-                    name=f"Timer {timer.id}",
-                )
-                _LOGGER.debug(
-                    "Started %s timer for %ss, with no warning event",
-                    timer.name,
-                    total_seconds,
-                )
-            else:
-                # Create task to wait for timer duration minus any pre_expire_warning time
-                self.timer_tasks[timer.id] = self.config.async_create_background_task(
-                    self.hass,
-                    self._wait_for_timer(
-                        timer.id,
-                        total_seconds - timer.timer_info.pre_expire_warning,
-                        timer.timer_info.expires_at,
-                    ),
-                    name=f"Timer {timer.id}",
-                )
-                _LOGGER.debug(
-                    "Started %s timer for %ss, with warning event at %ss",
-                    timer.name,
-                    total_seconds,
-                    total_seconds - timer.timer_info.pre_expire_warning,
-                )
+            self._schedule_timer(timer, total_seconds)
 
             # Support non VACA devices like ESPHome that have their own timer manager and can handle the timer expiry themselves
             device_domain = get_mic_device_domain(self.hass, timer.entity_id)
-            if device_domain == "esphome":
+            # Command and reminder timers are handled by VA, so the device must not hold a timer that rings
+            if (
+                device_domain == "esphome"
+                and timer.timer_class not in _VA_ONLY_TIMER_CLASSES
+            ):
                 await self._start_intent_timer(timer)
 
             if timer.status != TimerStatus.RUNNING:
@@ -174,6 +203,69 @@ class TimerHandler:
                 # Fire event - done here to only fire if new timer started not
                 # existing timer restarted after HA restart
                 await self._fire_event(timer, TimerEvent.STARTED)
+
+    def _schedule_timer(self, timer: Timer, total_seconds: int) -> None:
+        """Create the task that waits for the timer to expire."""
+        if (task := self.timer_tasks.pop(timer.id, None)) and not task.done():
+            task.cancel()
+
+        if (
+            timer.timer_info.pre_expire_warning
+            and timer.timer_info.pre_expire_warning >= total_seconds
+        ):
+            # Create task to wait for timer duration with no warning
+            self.timer_tasks[timer.id] = self.config.async_create_background_task(
+                self.hass,
+                self._wait_for_timer(
+                    timer.id,
+                    total_seconds,
+                    timer.timer_info.expires_at,
+                    fire_warning=False,
+                ),
+                name=f"Timer {timer.id}",
+            )
+            _LOGGER.debug(
+                "Started %s timer for %ss, with no warning event",
+                timer.name,
+                total_seconds,
+            )
+        else:
+            # Create task to wait for timer duration minus any pre_expire_warning time
+            self.timer_tasks[timer.id] = self.config.async_create_background_task(
+                self.hass,
+                self._wait_for_timer(
+                    timer.id,
+                    total_seconds - timer.timer_info.pre_expire_warning,
+                    timer.timer_info.expires_at,
+                ),
+                name=f"Timer {timer.id}",
+            )
+            _LOGGER.debug(
+                "Started %s timer for %ss, with warning event at %ss",
+                timer.name,
+                total_seconds,
+                total_seconds - timer.timer_info.pre_expire_warning,
+            )
+
+    @staticmethod
+    def _get_paused_remaining(timer: Timer) -> float:
+        """Return the seconds left on a paused timer."""
+        return (timer.extra_info or {}).get("paused_remaining", 0)
+
+    def _set_paused(self, timer: Timer, remaining: float) -> None:
+        """Freeze a timer with the supplied seconds remaining."""
+        if (task := self.timer_tasks.pop(timer.id, None)) and not task.done():
+            task.cancel()
+        timer.extra_info = {**(timer.extra_info or {}), "paused_remaining": remaining}
+        timer.status = TimerStatus.PAUSED
+
+    def _set_resumed(self, timer: Timer, remaining: float) -> None:
+        """Set a running timer to expire after the supplied seconds."""
+        timer.extra_info = {
+            k: v for k, v in (timer.extra_info or {}).items() if k != "paused_remaining"
+        }
+        timer.timer_info.expires_at = round(dt_util.now().timestamp() + remaining)
+        timer.status = TimerStatus.RUNNING
 
     async def snooze_timer(
         self, timer_id: str, minutes: int
@@ -313,11 +405,22 @@ class TimerHandler:
             # If esphome device, filter by timers registered with timer manager
             # If using stop to cancel alarm on HAVPE, does not use the cancel service
             # and therefore the alarm is left behind in expired state.  So filter out any timers
-            # that are not still registered with the intent timer manager
+            # that are not still registered with the intent timer manager or a timer list
             device_domain = get_mic_device_domain(self.hass, timer.entity_id)
             tm: IntentTimerManager = self.hass.data[TIMER_DATA]
-            if device_domain == "esphome":
-                timers = [timer for timer in timers if timer.id in tm.timers]
+            if (
+                device_domain == "esphome"
+                and timer.timer_class not in _VA_ONLY_TIMER_CLASSES
+                and timer.id not in tm.timers
+                and timer.id not in self._list_timers
+            ):
+                continue
+
+            if timer.status == TimerStatus.PAUSED:
+                # Keep the remaining time frozen while paused
+                timer.timer_info.expires_at = round(
+                    dt_util.now().timestamp() + self._get_paused_remaining(timer)
+                )
 
             # If we get here, the timer matches all the supplied criteria
             # Get the expiry info and add to the return list
@@ -500,24 +603,14 @@ class TimerHandler:
             )
 
         elif timer.timer_class == TimerClass.COMMAND:
-            from homeassistant.components.conversation import async_converse  # noqa: PLC0415
-
             self.hass.async_create_background_task(
-                async_converse(
-                    self.hass,
-                    timer.name,
-                    conversation_id=None,
-                    context=Context(),
-                    language=self.hass.config.language,
-                    agent_id=timer.source,
-                    device_id=timer.conversation_device_id,
-                ),
+                self._run_timer_command(timer),
                 "VA timer assist command",
             )
             # Command has been handed off to execute - nothing further sounds
             await self.cancel_timer(
                 timer_id=timer_id,
-                fire_event=False,
+                fire_event=True,
             )
 
         elif get_mic_device_domain(self.hass, timer.entity_id) == "esphome":
@@ -526,6 +619,249 @@ class TimerHandler:
         elif timer.timer_class in (TimerClass.TIMER, TimerClass.ALARM):
             await self.store.update_status(timer_id, TimerStatus.SOUNDING)
             await self._sound_timer_alarm(timer)
+
+    def _get_satellite(self, device_id: str | None) -> AssistSatelliteEntity | None:
+        """Return the assist satellite entity of a device."""
+        from homeassistant.components.assist_satellite.const import (  # noqa: PLC0415
+            DATA_COMPONENT as SATELLITE_COMPONENT,
+        )
+
+        if not device_id or not (component := self.hass.data.get(SATELLITE_COMPONENT)):
+            return None
+
+        for entry in er.async_entries_for_device(er.async_get(self.hass), device_id):
+            if entry.domain == "assist_satellite" and (
+                satellite := component.get_entity(entry.entity_id)
+            ):
+                return satellite
+        return None
+
+    def _get_pipeline(self, satellite: AssistSatelliteEntity | None) -> Pipeline | None:
+        """Return the pipeline chosen for a satellite, or the preferred pipeline."""
+        from homeassistant.components.assist_pipeline import (  # noqa: PLC0415
+            OPTION_PREFERRED,
+            async_get_pipeline,
+            async_get_pipelines,
+        )
+
+        if (
+            satellite
+            and (select_id := satellite.pipeline_entity_id)
+            and (state := self.hass.states.get(select_id))
+            and state.state != OPTION_PREFERRED
+            and (
+                pipeline := next(
+                    (
+                        p
+                        for p in async_get_pipelines(self.hass)
+                        if p.name == state.state
+                    ),
+                    None,
+                )
+            )
+        ):
+            return pipeline
+
+        try:
+            return async_get_pipeline(self.hass)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _all_targets_in_satellite_area(
+        self, response: IntentResponse, satellite: AssistSatelliteEntity | None
+    ) -> bool:
+        """Return True if all entities acted on are in the satellite's area."""
+        if (
+            satellite is None
+            or response.response_type != IntentResponseType.ACTION_DONE
+            or not response.matched_states
+        ):
+            return False
+
+        ent_reg = er.async_get(self.hass)
+        dev_reg = dr.async_get(self.hass)
+
+        def area_of(entity_id: str) -> str | None:
+            if (entry := ent_reg.async_get(entity_id)) is None:
+                return None
+            if entry.area_id:
+                return entry.area_id
+            if entry.device_id and (device := dev_reg.async_get(entry.device_id)):
+                return dr.async_get_effective_area_id(self.hass, device)
+            return None
+
+        if (satellite_area := area_of(satellite.entity_id)) is None:
+            return False
+        return all(
+            area_of(state.entity_id) == satellite_area
+            for state in response.matched_states
+        )
+
+    async def _async_announce(
+        self,
+        satellite: AssistSatelliteEntity,
+        message: str | None = None,
+        media_id: str | None = None,
+    ) -> None:
+        """Play a message or media on the satellite without a preannounce sound."""
+        data: dict[str, Any] = {"preannounce": False}
+        if message:
+            data["message"] = message
+        if media_id:
+            data["media_id"] = media_id
+        try:
+            await self.hass.services.async_call(
+                "assist_satellite",
+                "announce",
+                data,
+                target={"entity_id": satellite.entity_id},
+                blocking=True,
+            )
+        except HomeAssistantError:
+            _LOGGER.exception("Unable to announce on %s", satellite.entity_id)
+
+    async def _async_play_acknowledge(
+        self, satellite: AssistSatelliteEntity, pipeline: Pipeline | None
+    ) -> bool:
+        """Play the Assist acknowledge sound on the satellite."""
+        from homeassistant.components import tts  # noqa: PLC0415
+        from homeassistant.components.assist_pipeline.const import ACKNOWLEDGE_PATH  # noqa: PLC0415
+
+        if pipeline is None:
+            return False
+        try:
+            engine = tts.async_resolve_engine(self.hass, pipeline.tts_engine)
+            stream = tts.async_create_stream(
+                self.hass,
+                engine=engine,
+                language=pipeline.tts_language,
+                options={"voice": pipeline.tts_voice} if pipeline.tts_voice else {},
+            )
+            stream.async_override_result(ACKNOWLEDGE_PATH)
+        except HomeAssistantError, AttributeError, TypeError:
+            _LOGGER.debug("Unable to create acknowledge sound", exc_info=True)
+            return False
+
+        await self._async_announce(satellite, media_id=stream.url)
+        return True
+
+    async def _async_handle_locally(
+        self,
+        timer: Timer,
+        language: str,
+        satellite: AssistSatelliteEntity | None,
+        pipeline: Pipeline | None,
+    ) -> IntentResponse | None:
+        """Handle a command with sentence triggers and local intents, like the pipeline.
+
+        Returns None if neither matched, leaving it to the timer's agent.
+        """
+        from homeassistant.components import conversation  # noqa: PLC0415
+        from homeassistant.components.media_player import INTENT_MEDIA_SEARCH_AND_PLAY  # noqa: PLC0415
+        from homeassistant.helpers import chat_session  # noqa: PLC0415
+
+        user_input = conversation.ConversationInput(
+            text=timer.name,
+            context=Context(),
+            conversation_id=None,
+            device_id=timer.conversation_device_id,
+            satellite_id=satellite.entity_id if satellite else None,
+            language=language,
+            agent_id=timer.source,
+        )
+
+        with (
+            chat_session.async_get_chat_session(
+                self.hass, None, context=user_input.context
+            ) as session,
+            conversation.async_get_chat_log(self.hass, session, user_input) as chat_log,
+        ):
+            if (
+                trigger_text := await conversation.async_handle_sentence_triggers(
+                    self.hass, user_input, chat_log
+                )
+            ) is not None:
+                response = IntentResponse(language)
+                response.async_set_speech(trigger_text)
+                return response
+
+            if not (pipeline and pipeline.prefer_local_intents):
+                return None
+
+            def local_fallback_filter(result: RecognizeResult) -> bool:
+                return result.intent.name in (
+                    INTENT_GET_STATE,
+                    INTENT_MEDIA_SEARCH_AND_PLAY,
+                )
+
+            intent_filter = None
+            if (agent_state := self.hass.states.get(timer.source)) and (
+                agent_state.attributes.get("supported_features", 0)
+                & conversation.ConversationEntityFeature.CONTROL
+            ):
+                # Leave sentences that interfere with an LLM that can control HA to it
+                intent_filter = local_fallback_filter
+
+            return await conversation.async_handle_intents(
+                self.hass, user_input, chat_log, intent_filter=intent_filter
+            )
+
+    async def _run_timer_command(self, timer: Timer) -> None:
+        """Run the delayed command of a finished timer and play the response.
+
+        Like the Assist pipeline, try sentence triggers and, if the device's
+        pipeline prefers local intents, local intents before the timer's agent.
+        The response is played on the device, as an acknowledge sound when all
+        targets are in the device's area, otherwise as the spoken response.
+        """
+        from homeassistant.components.conversation import (  # noqa: PLC0415
+            HOME_ASSISTANT_AGENT,
+            async_converse,
+        )
+
+        language = (timer.extra_info or {}).get("language") or self.hass.config.language
+        device_id = timer.conversation_device_id
+        satellite = self._get_satellite(device_id)
+        pipeline = self._get_pipeline(satellite)
+
+        try:
+            response = None
+            if timer.source != HOME_ASSISTANT_AGENT:
+                response = await self._async_handle_locally(
+                    timer, language, satellite, pipeline
+                )
+            handled_locally = (
+                response is not None or timer.source == HOME_ASSISTANT_AGENT
+            )
+            if response is None:
+                result = await async_converse(
+                    self.hass,
+                    timer.name,
+                    conversation_id=None,
+                    context=Context(),
+                    language=language,
+                    agent_id=timer.source,
+                    device_id=device_id,
+                )
+                response = result.response
+        except Exception:
+            _LOGGER.exception("Timer command %s failed", timer.name)
+            return
+
+        speech = response.speech.get("plain", {}).get("speech", "")
+        if response.response_type == IntentResponseType.ERROR:
+            _LOGGER.warning("Timer command %s failed: %s", timer.name, speech)
+
+        if satellite is None:
+            return
+        if (
+            handled_locally
+            and self._all_targets_in_satellite_area(response, satellite)
+            and await self._async_play_acknowledge(satellite, pipeline)
+        ):
+            return
+        if speech:
+            await self._async_announce(satellite, message=speech)
 
     async def _repeat_reminder_announcement(self, timer_id: str) -> None:
         """Repeat a reminder announcement until the reminder is cancelled."""
@@ -547,9 +883,11 @@ class TimerHandler:
                 )
                 await asyncio.sleep(REMINDER_ANNOUNCE_INTERVAL)
         except asyncio.CancelledError:
-            # expected when the reminder is cancelled
-            await self.store.update_status(timer_id, TimerStatus.EXPIRED)
-            await self.cancel_timer(timer_id, fire_event=True)
+            # expected when the reminder is cancelled. cancel_timer removes the
+            # timer from the store before cancelling this task
+            if timer_id in self.store.timers:
+                await self.store.update_status(timer_id, TimerStatus.EXPIRED)
+                await self.cancel_timer(timer_id, fire_event=True)
 
     async def _sound_timer_alarm(self, timer: Timer) -> None:
         """Sound the alarm for an expired timer/alarm.
@@ -642,9 +980,175 @@ class TimerHandler:
 
     # -------------------------------- Intent Timer Handling ---------------------------------
     # Handle intent timers for devices that have their own timer manager like ESPHome and HAVPE
+    # HA 2026.11 and earlier register a timer handler with the intent timer manager.
+    # HA 2026.12+ keep these timers in a timer list entity instead.
     # ------------------------------------------------------------------------------------------
+    def _get_timer_list(self, device_id: str | None) -> TimerListEntity | None:
+        """Return the timer list entity of a device, if HA provides them."""
+        if async_get_timer_list_entity is None or not device_id:
+            return None
+
+        for entry in er.async_entries_for_device(er.async_get(self.hass), device_id):
+            if entry.domain != TIMER_LIST_DOMAIN:
+                continue
+            try:
+                entity = async_get_timer_list_entity(self.hass, entry.entity_id)
+            except KeyError:
+                return None
+            if entity is not None:
+                return entity
+        return None
+
+    async def _async_list_call(self, method: Callable, *args) -> bool:
+        """Call a timer list action, ignoring timers the list no longer has."""
+        try:
+            await method(*args)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Timer list action failed: %s", err)
+            return False
+        return True
+
+    def _subscribe_timer_list(self, entity: TimerListEntity) -> None:
+        """Listen for changes made to timers outside of View Assist."""
+        current = self._list_unsubs.get(entity.entity_id)
+        if current and current[0] is entity:
+            return
+        if current:
+            current[1]()
+        self._list_unsubs[entity.entity_id] = (
+            entity,
+            entity.async_subscribe_updates(self._handle_timer_list_event),
+        )
+
+    def _handle_timer_list_event(self, event: TimerListEvent) -> None:
+        """Keep the VA timer in step with changes made to its timer list timer."""
+        item = event.item
+        timer_id = next(
+            (
+                k
+                for k, (_, list_id) in self._list_timers.items()
+                if list_id == item.timer_id
+            ),
+            None,
+        )
+        if timer_id is None or (timer := self.store.timers.get(timer_id)) is None:
+            return
+
+        if event.event_type in (
+            TimerListEventType.PAUSED,
+            TimerListEventType.UNPAUSED,
+            TimerListEventType.TIME_CHANGED,
+        ):
+            self.config.async_create_background_task(
+                self.hass,
+                self._apply_list_change(timer_id, item),
+                name=f"Timer list update {timer_id}",
+            )
+            return
+
+        if event.event_type == TimerListEventType.REMOVED and item.status not in (
+            TimerListStatus.ACTIVE,
+            TimerListStatus.PAUSED,
+        ):
+            # Archived timer evicted from the list, already handled
+            return
+
+        if event.event_type not in (
+            TimerListEventType.CANCELLED,
+            TimerListEventType.FINISHED,
+            TimerListEventType.REMOVED,
+        ):
+            return
+
+        if (
+            event.event_type == TimerListEventType.FINISHED
+            and timer.timer_info.expires_at - dt_util.now().timestamp()
+            <= _LIST_FINISH_TOLERANCE
+        ):
+            # Timer expiring naturally, View Assist finishes its own timer
+            return
+
+        _LOGGER.debug(
+            "Timer list %s timer %s, cancelling VA timer %s",
+            event.event_type,
+            item.timer_id,
+            timer_id,
+        )
+        self._list_timers.pop(timer_id, None)
+        self.config.async_create_background_task(
+            self.hass,
+            self.cancel_timer(timer_id=timer_id, fire_event=True),
+            name=f"Timer list cancel {timer_id}",
+        )
+
+    async def _apply_list_change(self, timer_id: str, item: TimerItem) -> None:
+        """Apply a pause, resume or time change from the timer list to the VA timer."""
+        if (timer := self.store.timers.get(timer_id)) is None:
+            return
+
+        remaining = item.remaining_at(dt_util.utcnow()).total_seconds()
+        if item.status == TimerListStatus.PAUSED:
+            self._set_paused(timer, remaining)
+        else:
+            self._set_resumed(timer, remaining)
+            self._schedule_timer(timer, round(remaining))
+        _LOGGER.debug(
+            "Timer %s now %s with %ss left", timer_id, timer.status, remaining
+        )
+        await self.store.updated(timer_id)
+
+    async def _start_list_timer(
+        self, timer: Timer, entity: TimerListEntity, orig_seconds: int, seconds: int
+    ) -> None:
+        """Create the timer in the device's timer list."""
+        if timer.id in self._list_timers:
+            await self._async_list_call(
+                self._list_timers[timer.id][0].async_cancel_timer,
+                self._list_timers[timer.id][1],
+            )
+            self._list_timers.pop(timer.id, None)
+
+        self._subscribe_timer_list(entity)
+        list_timer_id = await entity.async_create_timer(
+            name=timer.name or None,
+            duration=dt.timedelta(seconds=max(orig_seconds, seconds)),
+        )
+
+        # Keep the full duration for the device display when resuming part way
+        if (elapsed := orig_seconds - seconds) >= _LIST_FINISH_TOLERANCE:
+            await self._async_list_call(
+                entity.async_add_time,
+                list_timer_id,
+                dt.timedelta(seconds=-elapsed),
+            )
+        self._list_timers[timer.id] = (entity, list_timer_id)
+
     async def _start_intent_timer(self, timer: Timer, retry: bool = True) -> None:
-        """Send intent to VA intent handler."""
+        """Send timer to the device's timer list or intent timer manager."""
+        device_id = get_mic_device_id_from_entity_id(self.hass, timer.entity_id)
+        tm: IntentTimerManager = self.hass.data[TIMER_DATA]
+
+        if device_id not in tm.handlers and (entity := self._get_timer_list(device_id)):
+            orig_total_seconds = round(timer.timer_info.expires_at - timer.created_at)
+            total_seconds = round(
+                timer.timer_info.expires_at - dt_util.now().timestamp()
+            )
+            _LOGGER.debug(
+                "Creating timer list timer for device id: %s for %s seconds",
+                device_id,
+                total_seconds,
+            )
+            await self._start_list_timer(
+                timer, entity, orig_total_seconds, total_seconds
+            )
+            return
+
+        await self._start_legacy_intent_timer(timer, retry)
+
+    async def _start_legacy_intent_timer(
+        self, timer: Timer, retry: bool = True
+    ) -> None:
+        """Send intent to the intent timer manager (HA 2026.11 and earlier)."""
         device_id = get_mic_device_id_from_entity_id(self.hass, timer.entity_id)
         orig_total_seconds = round(timer.timer_info.expires_at - timer.created_at)
         total_seconds = round(timer.timer_info.expires_at - dt_util.now().timestamp())
@@ -702,6 +1206,10 @@ class TimerHandler:
 
     async def _finish_intent_timer(self, timer_id: str) -> None:
         """Finish intent timer by timer id."""
+        if list_timer := self._list_timers.pop(timer_id, None):
+            await self._async_list_call(list_timer[0].async_finish_timer, list_timer[1])
+            return
+
         if timer := self.store.timers.get(timer_id):
             device_id = get_mic_device_id_from_entity_id(self.hass, timer.entity_id)
             tm: IntentTimerManager = self.hass.data[TIMER_DATA]
@@ -712,6 +1220,11 @@ class TimerHandler:
 
     async def _cancel_intent_timer(self, timer_id: str) -> bool:
         """Cancel intent timer by timer id."""
+        if list_timer := self._list_timers.pop(timer_id, None):
+            return await self._async_list_call(
+                list_timer[0].async_cancel_timer, list_timer[1]
+            )
+
         if timer := self.store.timers.get(timer_id):
             device_id = get_mic_device_id_from_entity_id(self.hass, timer.entity_id)
             tm: IntentTimerManager = self.hass.data[TIMER_DATA]
@@ -719,3 +1232,5 @@ class TimerHandler:
                 timer.cancel()
                 if device_id in tm.handlers:
                     tm.handlers[device_id](TimerEventType.CANCELLED, timer)
+                return True
+        return False

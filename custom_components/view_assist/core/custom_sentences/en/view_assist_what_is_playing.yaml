@@ -1,29 +1,29 @@
 language: "en"
 
 expansion_rules:
-  the: "(the|my|our)"
-  what_is: "(what's|whats|what is|tell me)"
-  currently: "(currently|presently|right now|at the moment)"
-  in: "(in|on|at)"
-  area: "[<the>] {area}"
+  playing_song: "(song|music|track)"
+  playing_now: "[(currently|presently|right now|at the moment)] playing"
+  playing_when: "(now|currently|presently|right now|at the moment)"
+  playing_who: "(who's|who is) (singing|playing)"
+  playing_where: "(in|on|at) [<the>] {area}"
 
 intents:
   VAWhatIsPlaying:
     data:
       - sentences:
-          - "<what_is> [<the>] (song|music|track) [that is|that's] [<currently>] playing"
-          - "<what_is> [<currently>] playing"
-          - "<what_is> playing (now|<currently>)"
+          - "<what_is> [<the>] <playing_song> [that is|that's] <playing_now>"
+          - "<what_is> <playing_now>"
+          - "<what_is> playing <playing_when>"
           - "<what_is> this [(song|track)]"
-          - "(what|which) (song|track|music) is (this|[<currently>] playing)"
-          - "(who's|who is) (singing|playing) [this|<the> (song|track|music)]"
+          - "(what|which) <playing_song> is (this|<playing_now>)"
+          - "<playing_who> [this|<the> <playing_song>]"
           - "who (sings|plays) this [(song|track)]"
         response: what_is_playing
       - sentences:
-          - "<what_is> [<the>] (song|music|track) [that is|that's] [<currently>] playing <in> <area>"
-          - "<what_is> [<currently>] playing <in> <area>"
-          - "(what|which) (song|track|music) is [<currently>] playing <in> <area>"
-          - "(who's|who is) (singing|playing) <in> <area>"
+          - "<what_is> [<the>] <playing_song> [that is|that's] <playing_now> <playing_where>"
+          - "<what_is> <playing_now> <playing_where>"
+          - "(what|which) <playing_song> is <playing_now> <playing_where>"
+          - "<playing_who> <playing_where>"
         response: what_is_playing
 
 responses:

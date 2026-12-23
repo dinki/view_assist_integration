@@ -52,6 +52,7 @@ class TimerStatus(StrEnum):
     EXPIRED = "expired"
     SOUNDING = "sounding"
     SNOOZED = "snoozed"
+    PAUSED = "paused"
 
 
 class TimerEvent(StrEnum):

@@ -1,37 +1,33 @@
 language: "en"
 expansion_rules:
-  thermostat: (thermostat[s]|climate[s])
+  thermostat: "(thermostat[s]|climate[s])"
+  climate_area_floor: "[<the>] ({area}|{floor} [floor])"
+  climate_target: "[<the>|<climate_area_floor>] (<temp>|thermostat)"
+  climate_temperature: "{temperature}[([ ]°)|( degree[s])]"
 
 intents:
   HassClimateSetTemperature:
     data:
       - sentences:
-          - "(increase|raise) [the] (<temp>|thermostat) by {temperature}[([ ]°)|( degree[s])]"
-          - "(increase|raise) [<the>] {area} (<temp>|thermostat) by {temperature}[([ ]°)|( degree[s])]"
-          - "(increase|raise) [<the>] {floor} [floor] (<temp>|thermostat) by {temperature}[([ ]°)|( degree[s])]"
+          - "(increase|raise) <climate_target> by <climate_temperature>"
         slots:
           temp_type: increase_delta
         response: climate_increase
 
       - sentences:
-          - "(decrease|lower|reduce) [the] (<temp>|thermostat) by {temperature}[([ ]°)|( degree[s])]"
-          - "(decrease|lower|reduce) [<the>] {area} (<temp>|thermostat) by {temperature}[([ ]°)|( degree[s])]"
-          - "(decrease|lower|reduce) [<the>] {floor} [floor] (<temp>|thermostat) by {temperature}[([ ]°)|( degree[s])]"
+          - "(decrease|lower|reduce) <climate_target> by <climate_temperature>"
         slots:
           temp_type: decrease_delta
         response: climate_decrease
 
       - sentences:
-          - "(set|change) [the] (<temp>|thermostat) to {temperature}[([ ]°)|( degree[s])]"
-          - "(set|change) [<the>] {area} (<temp>|thermostat) to {temperature}[([ ]°)|( degree[s])]"
-          - "(set|change) [<the>] {floor} [floor] (<temp>|thermostat) to {temperature}[([ ]°)|( degree[s])]"
+          - "(set|change) <climate_target> to <climate_temperature>"
         response: default
   ViewAssistShowClimate:
     data:
       - sentences:
-          - <show> [me] [my|the] {area} <thermostat>
-          - <show> [me] [my|the] {floor} [floor] <thermostat>
-          - <show> [me] [my|the] all [the] <thermostat>
+          - "<show_me> <climate_area_floor> <thermostat>"
+          - "<show_me> [<the>] all [<the>] <thermostat>"
 responses:
   intents:
     HassClimateSetTemperature:

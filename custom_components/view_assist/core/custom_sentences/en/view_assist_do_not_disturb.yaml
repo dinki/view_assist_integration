@@ -14,12 +14,16 @@ lists:
         out: "off"
       - in: "disabled"
         out: "off"        
+
+expansion_rules:
+  dnd: "do not disturb [mode]"
+
 intents:
   ViewAssistSetDND:
     data:
       - sentences:
-          - "(set|change|switch) do not disturb [mode] [to] {dnd_setting}"
-          - "{dnd_setting} do not disturb [mode]"
+          - "(set|change|switch) <dnd> [to] {dnd_setting}"
+          - "{dnd_setting} <dnd>"
 
 responses:
   intents:

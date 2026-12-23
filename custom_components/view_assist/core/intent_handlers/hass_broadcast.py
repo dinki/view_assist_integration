@@ -9,9 +9,15 @@ from homeassistant.components.assist_satellite import (
     DOMAIN as ASSIST_SATELLITE_DOMAIN,
     AssistSatelliteEntityFeature,
 )
-from homeassistant.helpers import area_registry as ar, entity_registry as er, intent
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+    intent,
+)
 from homeassistant.helpers.intent import (
     Intent,
+    IntentResponseErrorCode,
     IntentResponseTarget,
     IntentResponseTargetType,
 )
@@ -21,11 +27,22 @@ from ...helpers import (  # noqa: TID252
     get_config_entry_by_entity_id,
     get_entity_id_from_conversation_device_id,
 )
-from . import IntentOverrideHandler, IntentOverrideResponse
+from . import IntentOverrideHandler, IntentOverrideResponse, VAIntentResponseErrorCode
 
 EXCLUDED_DOMAINS: Final[set[str]] = {"voip"}
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _get_entity_area_id(
+    dev_reg: dr.DeviceRegistry, entry: er.RegistryEntry
+) -> str | None:
+    """Return the area of an entity, using its device's area if it has none."""
+    if entry.area_id:
+        return entry.area_id
+    if entry.device_id and (device := dev_reg.async_get(entry.device_id)):
+        return device.area_id
+    return None
 
 
 class VABroadcastIntentHandler(IntentOverrideHandler):
@@ -52,6 +69,7 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
         """Broadcast a message."""
         hass = intent_obj.hass
         ent_reg = er.async_get(hass)
+        dev_reg = dr.async_get(hass)
 
         # Get area_id for area name if provided
         area_id = None
@@ -60,9 +78,12 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
             area_entry = area_registry.async_get_area_by_name(area_name)
             if not area_entry:
                 response = self.create_override_handler_response(intent_obj)
-                # This needs to be set as an error response so that the conversation agent can handle it as an error
-                response.async_set_speech(
-                    f"Broadcast failed. I could not find the area named {area_name}"
+                response.async_set_error(
+                    IntentResponseErrorCode.FAILED_TO_HANDLE,
+                    slots={
+                        "error": VAIntentResponseErrorCode.AREA_NOT_FOUND,
+                        "area": area_name,
+                    },
                 )
                 return response
 
@@ -76,7 +97,7 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
                 (entry is None)
                 or (
                     # Area id does not match
-                    area_id and (entry.area_id != area_id)
+                    area_id and (_get_entity_area_id(dev_reg, entry) != area_id)
                 )
                 or (
                     # Supports announce
@@ -106,6 +127,19 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
                 continue
 
             entities[entity] = entry
+
+        # Nothing to announce to, so say so rather than reporting success.
+        # FAILED_TO_HANDLE keeps the error local instead of passing it to an LLM.
+        if not entities:
+            response = self.create_override_handler_response(intent_obj)
+            response.async_set_error(
+                IntentResponseErrorCode.FAILED_TO_HANDLE,
+                slots={
+                    "error": VAIntentResponseErrorCode.NO_SATELLITE,
+                    "area": area_name,
+                },
+            )
+            return response
 
         # Navigate all broadcasted to devices to the info view
         speech_text = intent_obj.slots["message"]["value"]

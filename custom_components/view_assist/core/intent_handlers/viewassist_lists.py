@@ -235,6 +235,11 @@ class VAShowListIntentHandler(IntentOverrideHandler):
         else:
             all_list = False
 
+        # Without a View Assist device there is no memory for "read the rest"
+        device_info = self.get_device_info(intent_obj)
+        if device_info.entry is None:
+            all_list = True
+
         match_result = self.get_matched_targets(
             intent_obj,
             domains={TODO_DOMAIN},
@@ -279,7 +284,6 @@ class VAShowListIntentHandler(IntentOverrideHandler):
 
         # If didnt real all list, save the last read list in temporary memory
         if not all_list:
-            device_info = self.get_device_info(intent_obj)
             sm = StatusManager.get(hass, device_info.entry)
             sm.memory.memorise("last_read_list", target_list.entity_id)
 
@@ -310,11 +314,15 @@ class VAReadRestListIntentHandler(IntentOverrideHandler):
         hass = intent_obj.hass
         device_info = self.get_device_info(intent_obj)
 
+        response = self.create_override_handler_response(intent_obj)
+
+        if device_info.entry is None:
+            response.async_set_error(VAIntentResponseErrorCode.NOT_FOUND)
+            return response
+
         # Get list from device status
         sm = StatusManager.get(hass, device_info.entry)
         last_list = sm.memory.recall("last_read_list")
-
-        response = self.create_override_handler_response(intent_obj)
 
         # Compare if asked for list
         if "name" in intent_obj.slots:
