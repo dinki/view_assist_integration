@@ -4,7 +4,7 @@ lists:
     wildcard: true
 
 expansion_rules:
-  # <the> and <track> come from Home Assistant
+  # <the>, <track> and <what_is> come from Home Assistant
   music_turn_off: "(turn off|disable)"
   music_this: "(this|the)"
   music_what: "(music|queue|playback|song)"
@@ -41,7 +41,7 @@ intents:
           repeat_mode: "off"
       - sentences:
           - "repeat one"
-          - "repeat <music_this> (song|track)"
+          - "repeat <music_this> <track>"
         slots:
           repeat_mode: "one"
       - sentences:
@@ -67,15 +67,15 @@ intents:
   ViewAssistMusicFavorite:
     data:
       - sentences:
-          - "(favorite|favourite|like) [this] (song|track)"
+          - "(favorite|favourite|like) [this] <track>"
   ViewAssistMusicWhatsNext:
     data:
       - sentences:
-          - "(what's|whats|what is) [playing|up] next"
-          - "(what's|whats|what is) coming up [next]"
-          - "(what's|whats|what is) [next] in the queue"
-          - "(what's|whats|what is) the next (song|track)"
-          - "(what|which) (song|track) (is|comes|plays) next"
+          - "<what_is> [playing|up] next"
+          - "<what_is> coming up [next]"
+          - "<what_is> [next] in the queue"
+          - "<what_is> the next <track>"
+          - "(what|which) <track> (is|comes|plays) next"
           - "what (comes|plays) next"
   ViewAssistMusicTransfer:
     data:
