@@ -117,6 +117,7 @@ class Status:
     climate: str | list[str] | None = None
     list: str | None = None
     locate_data: dict[str, Any] | None = None
+    calendar_data: dict[str, Any] | None = None
     thermostats: str | list[str] | None = None
 
 

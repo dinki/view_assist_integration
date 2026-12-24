@@ -69,6 +69,9 @@ JSMODULES = [
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
 
+# Keys in the temporary memory of a device
+LAST_READ_LIST = "last_read_list"
+LAST_READ_CALENDAR = "last_read_calendar"
 LIST_VIEW_FONT_SIZE = "4vw"
 
 
