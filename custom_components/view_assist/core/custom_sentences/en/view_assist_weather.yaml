@@ -73,8 +73,11 @@ lists:
 expansion_rules:
   # <what_is>, <how_is> and <the> come from Home Assistant
   weather_how_is: "(<what_is>|<how_is>)"
-  weather_what_will: "(<what_is>|what will [be])"
-  weather_will_it: "(will it|is it going to)"
+  weather_what_will: "(<what_is>|what (will|would) [be]|what'll [be])"
+  weather_will_it: "((will|would) it|is it (going to|gonna))"
+  weather_going_to_be: "(going to be|gonna be)"
+  weather_temp: "(temperature|temp)"
+  weather_feel: "(hot|cold|warm|cool|chilly|freezing|humid|windy|sunny|cloudy|nice)"
   weather_will_there_be: "(<weather_will_it>|is there going to be)"
   weather_now: "(outside|right now|currently|now)"
   weather_forecast: "[weather] forecast"
@@ -91,7 +94,7 @@ expansion_rules:
 
   # A clock time, with the day before or after it
   weather_clock_digits: "{clock_hour}[(:|.| ){clock_minute}|[ ](o'clock|oclock)][[ ]{meridiem}]"
-  weather_clock: "(at|for|around) (<weather_clock_digits>|{clock_named:clock_hour})"
+  weather_clock: "(at|for|around|at about|at around) (<weather_clock_digits>|{clock_named:clock_hour})"
   weather_forecast_clock: "([[on] <weather_forecast_day>] <weather_clock>|<weather_clock> [on] <weather_forecast_day>) <weather_where>"
   weather_rain_day: "[<the>] ({day}|{weather_tonight:day})"
   weather_rain_clock: "([[on] <weather_rain_day>] <weather_clock>|<weather_clock> [on] <weather_rain_day>) <weather_where>"
@@ -128,12 +131,15 @@ intents:
       - slots:
           measure: "time"
         sentences:
-          - "what will it (be|feel|look) like [outside] <weather_forecast_clock>"
-          - "(<weather_how_is>|<weather_what_will>|how will) [<the>] weather [be] [like|looking] [outside] <weather_forecast_clock>"
+          - "what (will|would) it (be|feel|look) like [outside] <weather_forecast_clock>"
+          - "<what_is> it <weather_going_to_be> like [outside] <weather_forecast_clock>"
+          - "(<weather_how_is>|<weather_what_will>|how (will|would)) [<the>] weather [be|<weather_going_to_be>] [like|looking] [outside] <weather_forecast_clock>"
           - "[<the>] weather <weather_forecast_clock>"
           - "[<weather_what_will>] [<the>] <weather_forecast> [be] [like] <weather_forecast_clock>"
-          - "[<weather_what_will>] [<the>] temperature [be] [outside] <weather_forecast_clock>"
-          - "how (hot|cold|warm|cool) will it (be|get) [outside] <weather_forecast_clock>"
+          - "[<weather_what_will>] [<the>] [outside] <weather_temp> [be|<weather_going_to_be>] [outside] <weather_forecast_clock>"
+          - "what <weather_temp> (will|would) it be [outside] <weather_forecast_clock>"
+          - "how <weather_feel> (will it (be|get)|would it (be|get)|is it (going to|gonna) (be|get)) [outside] <weather_forecast_clock>"
+          - "<weather_will_it> (be|get) <weather_feel> [outside] <weather_forecast_clock>"
   ViewAssistWeatherRain:
     data:
       - slots:
@@ -150,6 +156,8 @@ intents:
           - "do I need <weather_rain_gear> <weather_rain_when>"
           - "<weather_will_there_be> <weather_rain> <weather_rain_clock>"
           - "do I need <weather_rain_gear> <weather_rain_clock>"
+          - "[<what_is>] [<the>] chance[s] of rain <weather_rain_when>"
+          - "[<what_is>] [<the>] chance[s] of rain <weather_rain_clock>"
 responses:
   intents:
     ViewAssistWeatherCurrent:

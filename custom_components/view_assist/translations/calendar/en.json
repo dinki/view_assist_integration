@@ -1,0 +1,106 @@
+{
+    "weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    "months": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    "cancel_words": ["cancel", "never mind", "nevermind", "stop", "forget it", "no", "nothing"],
+    "all_day_words": ["all day", "all-day", "whole day", "the whole day", "entire day"],
+    "calendar_words_before": ["the", "my", "our", "on", "to", "use"],
+    "calendar_words_after": ["calendar", "one", "please"],
+    "repeat": {
+        "DAILY": ["every day", "every {n} days"],
+        "WEEKLY": ["every week", "every {n} weeks"],
+        "MONTHLY": ["every month", "every {n} months"],
+        "YEARLY": ["every year", "every {n} years"]
+    },
+    "answers": {
+        "confirm": [
+            {
+                "id": "yes",
+                "sentences": [
+                    "(yes|yeah|yep|yup|sure|correct|right|confirm|confirmed|ok|okay|absolutely|definitely) [please|thanks|thank you]",
+                    "(yes|yeah|yep|yup|sure|ok|okay) (yes|yeah|yep|yup|sure|ok|okay) [please|thanks|thank you]",
+                    "[yes|yeah|yep|sure|ok|okay] (that's|that is) (right|correct|fine|good)",
+                    "[yes|yeah|yep|sure|ok|okay] (go ahead|do it|add it|keep it|remove it|delete it|sounds good|please do)"
+                ]
+            },
+            {
+                "id": "no",
+                "sentences": [
+                    "(no|nope|nah|cancel|stop|never mind|nevermind|forget it|don't|do not) [thanks|thank you|please]",
+                    "(no|nope|don't|do not) {rest}",
+                    "(cancel|stop|forget) (it|that)",
+                    "[that's|that is] (wrong|not right|incorrect)"
+                ]
+            }
+        ],
+        "one_or_all": [
+            {
+                "id": "one",
+                "sentences": [
+                    "[just|only] [the] (this|that|first|next) one [only]",
+                    "(just|only) (this|that|the) [first|next] one",
+                    "(just|only) (one|this)",
+                    "one [of them]"
+                ]
+            },
+            {
+                "id": "all",
+                "sentences": ["all [of] [them]", "(the whole|the entire|whole|entire) series", "every one", "everyone", "every [single] one [of them]"]
+            },
+            {
+                "id": "no",
+                "sentences": ["(no|none|neither|cancel|stop|never mind|nevermind|forget it) [of them|thanks|thank you]"]
+            }
+        ],
+        "choice": [
+            {"id": "0", "sentences": ["[the] first [one]", "[number] (one|1)", "[the] 1st [one]"]},
+            {"id": "1", "sentences": ["[the] second [one]", "[number] (two|2)", "[the] 2nd [one]"]},
+            {"id": "2", "sentences": ["[the] third [one]", "[number] (three|3)", "[the] 3rd [one]"]},
+            {
+                "id": "last",
+                "sentences": ["[the] last [one]"]
+            },
+            {
+                "id": "no",
+                "sentences": ["(no|none|neither|cancel|stop|never mind|nevermind|forget it) [of them|thanks|thank you]"]
+            }
+        ]
+    },
+    "responses": {
+        "today": "today",
+        "tomorrow": "tomorrow",
+        "date": "{weekday}, {month} {day}",
+        "all_day": "all day",
+        "on_day": "{day}, all day",
+        "through": "{start} through {end}, all day",
+        "at_time": "{day}, from {start} to {end}",
+        "short_timed": "{title} at {time}",
+        "short_all_day": "{title}, all day",
+        "and": "and",
+        "or": "or",
+        "every_weekday": "every {days}",
+        "every_weeks_on": "every {n} weeks on {days}",
+        "ordinals": "First|Second|Third",
+        "ask_again": "Sorry, I didn't get that. {question}",
+        "not_understood": "Sorry, I couldn't do that. Please try again.",
+        "failed": "Sorry, something went wrong with the calendar. Please try again.",
+        "cancelled": "Okay, I didn't change anything.",
+        "which_calendar": "Which calendar? You can say {calendars}.",
+        "which_title": "What should I call it?",
+        "which_day": "What day is {title}?",
+        "which_time": "Is that all day, or at a certain time?",
+        "which_length": "How long is it?",
+        "confirm_add": "I'll add {title} to {calendar} for {when}{repeat}. Is that right?",
+        "confirm_add_overlap": "I'll add {title} to {calendar} for {when}{repeat}. That overlaps with {overlaps}. Do you still want to add it?",
+        "added": "Added {title} to {calendar} for {when}{repeat}.",
+        "none_found": "I couldn't find {title} on {calendar}.",
+        "none_found_untitled": "I couldn't find that event on {calendar}.",
+        "which_event": "I found {count}. {events}. Which one?",
+        "which_event_more": "I found {count}. Here are the next three. {events}. Which one? Or say cancel, and try again with the day.",
+        "one_or_all": "{title} repeats. Just this one, or all of them?",
+        "confirm_remove": "I'll remove {title} from {calendar} for {when}. Is that right?",
+        "confirm_remove_all": "I'll remove every {title} from {calendar}, past and future. Is that right?",
+        "removed": "Removed {title} from {calendar}.",
+        "removed_all": "Removed every {title} from {calendar}.",
+        "read_command": "what's on the {calendar} calendar {when}"
+    }
+}

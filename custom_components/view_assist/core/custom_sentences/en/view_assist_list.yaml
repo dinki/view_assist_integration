@@ -9,18 +9,26 @@ intents:
       - sentences:
           - "add {todo_list_item:item} to <list_name>"
           - "put {todo_list_item:item} (on|in) <list_name>"
+        requires_context:
+          domain: todo
   HassListCompleteItem:
     data:
       - sentences:
           - "(remove | take) {todo_list_item:item} (from | off) <list_name>"
+        requires_context:
+          domain: todo
   ViewAssistCheckListItem:
     data:
       - sentences:
           - "(is|are|do i have|is there|are there) {todo_list_item:item} on <list_name>"
+        requires_context:
+          domain: todo
   ViewAssistShowList:
     data:
       - sentences:
           - "<what_is> on <list_name>"
+        requires_context:
+          domain: todo
         slots:
           all_list: false
       - sentences:

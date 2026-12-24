@@ -48,6 +48,10 @@ class VAIntentResponseErrorCode(StrEnum):
     MEDIA_NOT_FOUND = "media_not_found"
     TIMER_NOT_SET = "timer_not_set"
     MULTIPLE_TIMERS = "multiple_timers"
+    CANNOT_ASK = "cannot_ask"
+    NO_CALENDARS = "no_calendars"
+    READ_ONLY = "read_only"
+    WHICH_CALENDAR = "which_calendar"
 
 
 class IntentOverrideHandler(IntentHandler):

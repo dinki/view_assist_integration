@@ -175,6 +175,8 @@ class DeviceIntentsHandler(DeviceModule):
         """Handle the intent dispatched for the device."""
 
         intent_type = intent_obj.intent_type
+        view_data = dict(view_data or {})
+        view_intent = view_data.pop("navigate_as", intent_type)
 
         # --------------------------------------------------------------------------------
         # Extract relevant information from the intent and response
@@ -188,7 +190,7 @@ class DeviceIntentsHandler(DeviceModule):
         }
 
         # Add view data to each response
-        payload["view_data"] = view_data or {}
+        payload["view_data"] = view_data
 
         if response is not None:
             payload["view_data"]["matched_entities"] = (
@@ -220,7 +222,7 @@ class DeviceIntentsHandler(DeviceModule):
 
         # Do intent navigation based on the intent type if not an error
         if response is not None and not response.error_code:
-            self.navigate_for_intent(intent_type)
+            self.navigate_for_intent(view_intent)
 
     def navigate_for_intent(self, intent_type: str) -> None:
         """Navigate to the appropriate view for the given intent type."""
