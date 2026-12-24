@@ -1,7 +1,7 @@
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc18"
+const version = "1.0.32-rc19"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
@@ -809,6 +809,7 @@ class ViewAssist {
         localStorage.setItem("view_assist_status", "unregistered");
         this.variables.config = {};
         this.variables.registered = false;
+        window.dispatchEvent(new CustomEvent("viewassist-status-changed", { detail: { event } }));
         await this.hide_sections(this.variables.registered);
         setTimeout(() => this.display_browser_id(), 2000);
         if (newly_unregistered) {
@@ -850,6 +851,10 @@ class ViewAssist {
 
     // Set variables to payload
     this.variables.config = payload
+
+    // Tell cards and other modules reading window.viewassist.config straight away, so they
+    // don't have to poll it for changes
+    window.dispatchEvent(new CustomEvent("viewassist-status-changed", { detail: { event } }));
 
   }
 

@@ -270,6 +270,7 @@ class VAEventType(StrEnum):
     ASSIST_STATE_CHANGE = "assist_state_change"
     MUSIC_PLAYER_STATE_CHANGE = "music_player_state_change"
     MICROPHONE_STATE_CHANGE = "microphone_state_change"
+    NIGHT_MODE_STATE_CHANGE = "night_mode_state_change"
     BACKGROUND_CHANGE = "background_change"
     MENU_UPDATE = "menu_update"
     VIEW_UPDATE = "view_update"
