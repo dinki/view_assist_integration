@@ -61,7 +61,7 @@ expansion_rules:
   timer_named: "[(named|called) {timer_name:name}]"
   timer_at: "[{timer_dayofweek:dayofweek} at] {timer_time:time}"
 
-  reminder_set: "(remind|reminder|remind me|set a reminder|set a reminder for|set a reminder to)"
+  reminder_set: "(remind me|[set] [a|my] reminder)"
   timer_status: "(what is|what's|how long is|how long's|how much is|how much time is) (left|remaining|still|still left|still remaining) [on|for]"
 
 intents:
@@ -78,10 +78,14 @@ intents:
         response: va_timer_started_response
 
       - sentences:
-          - "<reminder_set> [to|for] {timer_name:name} [for|in] <timer_duration>"
-          - "<reminder_set> [for|in] <timer_duration> [to|for] {timer_name:name}"
-          - "<reminder_set> [to|for] {timer_name:name} [for|on] <timer_at>"
-          - "<reminder_set> [for] <timer_at> to {timer_name:name}"
+          - "<reminder_set> [to|for|about] {timer_name:name} [for|in] <timer_duration>"
+          - "<reminder_set> [for|in] <timer_duration> [to|for|about] {timer_name:name}"
+          - "<reminder_set> (to|for|about) {timer_name:name} at {timer_time:time}"
+          - "<reminder_set> (to|for|about) {timer_name:name} at {timer_time:time} [on] {timer_dayofweek:dayofweek}"
+          - "<reminder_set> (to|for|about) {timer_name:name} [for|on] {timer_dayofweek:dayofweek} at {timer_time:time}"
+          - "<reminder_set> (at|for) {timer_time:time} (to|about) {timer_name:name}"
+          - "<reminder_set> (at|for) {timer_time:time} [on] {timer_dayofweek:dayofweek} (to|about) {timer_name:name}"
+          - "<reminder_set> [for|on] {timer_dayofweek:dayofweek} at {timer_time:time} (to|about) {timer_name:name}"
         slots:
           type: reminder
         response: va_timer_started_response
