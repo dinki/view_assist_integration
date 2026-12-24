@@ -21,7 +21,7 @@ intents:
         response: climate_decrease
 
       - sentences:
-          - "(set|change) <climate_target> to <climate_temperature>"
+          - "[set|change] <climate_target> to <climate_temperature>"
         response: default
   ViewAssistShowClimate:
     data:
