@@ -20,6 +20,10 @@ responses:
 
         {% if error == 'area_not_found' %}
             Broadcast failed. I could not find the area named {{ area }}.
+        {% elif error == 'do_not_disturb' and area %}
+            Broadcast not sent. Do not disturb is on in the {{ area }}.
+        {% elif error == 'do_not_disturb' %}
+            Broadcast not sent. Do not disturb is on for all other satellites.
         {% elif error == 'no_satellite' and area %}
             Broadcast failed. I could not find another satellite in the {{ area }}.
         {% elif error == 'no_satellite' %}
