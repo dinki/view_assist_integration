@@ -1,16 +1,38 @@
 language: "en"
+expansion_rules:
+  broadcast: "(broadcast|announce)"
+  broadcast_area: "(in|to) [<the>] {area}"
+
 intents:
   HassBroadcast:
     data:
       - sentences:
-          - "(broadcast|announce) (in|to) [the] {area} [that] {message}"
-          - "(broadcast|announce) [that] {message} (in|to) [the] {area}"
+          - "<broadcast> <broadcast_area> [that] {message}"
+          - "<broadcast> [that] {message} <broadcast_area>"
+          # Without a message, the satellite asks for it and sends a recording of the answer
+          - "<broadcast> [a message] [<broadcast_area>]"
 responses:
   intents:
     HassBroadcast:
       default: >
+        {% set error = slots.error if slots.error is defined else none %}
         {% set area = slots.area if slots.area is defined else none %}
         {% set message = slots.message if slots.message is defined else none %}
         {% set area_text = "to the " ~ area if area is not none else "all areas" %}
 
-        "I have announced {{message}} {{area_text}}."
+        {% if slots.asking is defined and slots.asking %}
+        {% elif error == 'cannot_ask' %}
+            Broadcast not sent. I can't listen for a message here.
+        {% elif error == 'area_not_found' %}
+            Broadcast failed. I could not find the area named {{ area }}.
+        {% elif error == 'do_not_disturb' and area %}
+            Broadcast not sent. Do not disturb is on in the {{ area }}.
+        {% elif error == 'do_not_disturb' %}
+            Broadcast not sent. Do not disturb is on for all other satellites.
+        {% elif error == 'no_satellite' and area %}
+            Broadcast failed. I could not find another satellite in the {{ area }}.
+        {% elif error == 'no_satellite' %}
+            Broadcast failed. I could not find another satellite.
+        {% else %}
+            "I have announced {{message}} {{area_text}}."
+        {% endif %}

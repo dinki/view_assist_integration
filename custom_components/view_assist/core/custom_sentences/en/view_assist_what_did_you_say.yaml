@@ -1,8 +1,5 @@
 language: "en"
 
-expansion_rules:
-  the: "(the|my|our)"
-
 skip_words:
   - "please"
   - "can you"
@@ -32,7 +29,11 @@ responses:
         {#- Do not edit below this line -#}
         {%- set last_said = slots.get('last_response') if slots is defined and slots else none -%}
         {%- if last_said -%}
-        {{ said_prefix }} {{ last_said | replace(said_prefix, '') | trim }}
+        {%- set said = last_said | replace(said_prefix, '') | trim -%}
+        {%- if said | length > 1 and said[0] == '"' and said[-1] == '"' -%}
+        {%- set said = said[1:-1] | trim -%}
+        {%- endif -%}
+        {{ said_prefix }} "{{ said }}"
         {%- else -%}
         {{ nothing_said }}
         {%- endif -%}

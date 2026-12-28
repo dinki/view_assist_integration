@@ -29,16 +29,22 @@ from homeassistant.util import dt as dt_util
 
 from ..weather_data import (  # noqa: TID252
     WEATHER_DOMAIN,
+    ClockTime,
     async_get_forecasts,
     current_slots,
     error_slots,
     forecast_slots,
+    moment_slots,
     rain_slots,
     resolve_day,
     supported_types,
 )
 
 ASSIST_ASSISTANT = "conversation"
+NAMED_TIMES = {
+    "noon": ClockTime(12, meridiem="pm"),
+    "midnight": ClockTime(12, meridiem="am"),
+}
 LEADING_ARTICLES = ("the ", "my ", "a ", "an ", "our ")
 
 
@@ -54,6 +60,21 @@ def slot_value(intent_obj: Intent, name: str, *, lower: bool = True) -> str | No
     if not text:
         return None
     return text.lower() if lower else text
+
+
+def clock_time(intent_obj: Intent) -> ClockTime | None:
+    """Return the clock time that was asked for, or None if there was none."""
+    hour = slot_value(intent_obj, "clock_hour")
+    if hour is None:
+        return None
+    if hour in NAMED_TIMES:
+        return NAMED_TIMES[hour]
+    # Numbers said as digits arrive as floats, such as 2.0
+    return ClockTime(
+        int(float(hour)),
+        int(float(slot_value(intent_obj, "clock_minute") or 0)),
+        slot_value(intent_obj, "meridiem"),
+    )
 
 
 def clean_name(spoken: str | None) -> str | None:
@@ -143,8 +164,8 @@ class VAWeatherForecastIntentHandler(IntentHandler):
     intent_type = "ViewAssistWeatherForecast"
     description = """
         Speaks the forecasted high or low temperature, or the outlook, for today,
-        tonight, tomorrow, the day after tomorrow or a named weekday. Uses a weather
-        entity's forecast.
+        tonight, tomorrow, the day after tomorrow or a named weekday, or the weather
+        at a clock time. Uses a weather entity's forecast.
         """
 
     @property
@@ -155,6 +176,9 @@ class VAWeatherForecastIntentHandler(IntentHandler):
             vol.Optional("weather"): str,
             vol.Optional("measure"): str,
             vol.Optional("forecast_day"): str,
+            vol.Optional("clock_hour"): vol.Any(int, str),
+            vol.Optional("clock_minute"): vol.Coerce(int),
+            vol.Optional("meridiem"): str,
         }
 
     @override
@@ -173,9 +197,17 @@ class VAWeatherForecastIntentHandler(IntentHandler):
             response.async_set_speech_slots(error_slots("unsupported", state.name))
             return response
 
+        now = dt_util.now()
+        if clock := clock_time(intent_obj):
+            spoken_day = slot_value(intent_obj, "forecast_day")
+            forecasts = await async_get_forecasts(hass, state)
+            response.async_set_speech_slots(
+                moment_slots(forecasts, clock, spoken_day, None, now)
+            )
+            return response
+
         measure = slot_value(intent_obj, "measure") or "outlook"
         day_label = slot_value(intent_obj, "forecast_day") or "today"
-        now = dt_util.now()
         day = resolve_day(day_label, now.date())
 
         forecasts = await async_get_forecasts(hass, state)
@@ -191,7 +223,7 @@ class VAWeatherRainIntentHandler(IntentHandler):
     intent_type = "ViewAssistWeatherRain"
     description = """
         Says whether rain or snow is expected today, tonight, tomorrow, on a named
-        weekday, or in a part of the day such as this afternoon. Uses the chance of
+        weekday, in a part of the day or at a clock time. Uses the chance of
         precipitation from a weather entity's forecast.
         """
 
@@ -204,6 +236,9 @@ class VAWeatherRainIntentHandler(IntentHandler):
             vol.Optional("day"): str,
             vol.Optional("part"): str,
             vol.Optional("precip"): str,
+            vol.Optional("clock_hour"): vol.Any(int, str),
+            vol.Optional("clock_minute"): vol.Coerce(int),
+            vol.Optional("meridiem"): str,
         }
 
     @override
@@ -223,12 +258,19 @@ class VAWeatherRainIntentHandler(IntentHandler):
             return response
 
         now = dt_util.now()
-        day_label = slot_value(intent_obj, "day") or "today"
+        spoken_day = slot_value(intent_obj, "day")
+        asked = slot_value(intent_obj, "precip")
+        forecasts = await async_get_forecasts(hass, state)
+
+        if clock := clock_time(intent_obj):
+            response.async_set_speech_slots(
+                moment_slots(forecasts, clock, spoken_day, asked, now)
+            )
+            return response
+
+        day_label = spoken_day or "today"
         day = resolve_day(day_label, now.date())
         part = slot_value(intent_obj, "part")
-        asked = slot_value(intent_obj, "precip")
-
-        forecasts = await async_get_forecasts(hass, state)
         response.async_set_speech_slots(
             rain_slots(forecasts, day_label, day, part, asked, now)
         )

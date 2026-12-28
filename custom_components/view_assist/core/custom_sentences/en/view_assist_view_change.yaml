@@ -16,20 +16,38 @@ lists:
         out: alarm
       - in: intent
         out: intent
+      - in: camera
+        out: camera
+      - in: calendar
+        out: calendar
+      - in: sports
+        out: sports
+      - in: list
+        out: list
+      - in: thermostat
+        out: thermostat
+
+expansion_rules:
+  view_change_to: "((set|change) [to]|(<show_me>|go to|switch to) [<the>])"
+
 intents:
   ViewAssistChangeView:
     data:
       - sentences:
           - "set view [to] {view} [view]"
-          - "change [the] view [to] {view}"
-          - "change [to] {view} view"
-          - "set [to] {view} view"
-          - "show [me] [the] {view} view"
-          - "go to [the] {view} view"
-          - "switch to [the] {view} view"
+          - "change [<the>] view [to] {view}"
+          - "<view_change_to> {view} view"
 responses:
   intents:
     ViewAssistChangeView:
       default: >
+        {% set error = slots.error if slots.error is defined else none %}
         {% set view = slots.view if slots.view is defined else none %}
-        "Setting view to {{view}}"
+
+        {% if error == 'incompatible_device' %}
+            The device you are using does not have a display.
+        {% elif error == 'not_found' %}
+            I could not find that view on this satellite.
+        {% else %}
+            "Setting view to {{view}}"
+        {% endif %}

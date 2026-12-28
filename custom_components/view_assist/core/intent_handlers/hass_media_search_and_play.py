@@ -25,7 +25,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er, intent
 
-from . import IntentOverrideHandler
+from . import IntentOverrideHandler, VAIntentResponseErrorCode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -243,11 +243,15 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         if not candidates:
             # No results found
-            resp = intent_obj.create_response()
-            resp.async_set_speech(
-                f"Sorry, I couldn't find any results for '{search_query}'"
+            response = self.create_override_handler_response(intent_obj)
+            response.async_set_error(
+                intent.IntentResponseErrorCode.FAILED_TO_HANDLE,
+                slots={
+                    "error": VAIntentResponseErrorCode.MEDIA_NOT_FOUND,
+                    "search_query": search_query,
+                },
             )
-            return resp
+            return response
 
         # 2. Play Media (best match for the original search request)
         best_candidate = self._select_best_media_match(
@@ -272,15 +276,14 @@ class VAMediaSearchAndPlayHandler(IntentOverrideHandler):
 
         # Success
         response = intent_obj.create_response()
-        if best_candidate.media_class not in ("track"):
-            sentence = (
-                f"Playing the {best_candidate.media_class}, {best_candidate.name}"
-            )
-        else:
-            sentence = f"Playing {best_candidate.name}"
-        if best_candidate.artist:
-            sentence += f" by {best_candidate.artist}"
-        response.async_set_speech(sentence)
+        response.async_set_speech_slots(
+            {
+                "success": True,
+                "media_class": best_candidate.media_class,
+                "media_name": best_candidate.name,
+                "media_artist": best_candidate.artist,
+            }
+        )
         return response
 
     @staticmethod

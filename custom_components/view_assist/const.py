@@ -81,6 +81,9 @@ PREDEFINED_VIEW_PARAMETERS = [
     },
 ]
 
+# Keys in the temporary memory of a device
+LAST_READ_LIST = "last_read_list"
+LAST_READ_CALENDAR = "last_read_calendar"
 LIST_VIEW_FONT_SIZE = "4vw"
 
 

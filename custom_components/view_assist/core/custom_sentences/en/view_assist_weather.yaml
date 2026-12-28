@@ -2,30 +2,6 @@ language: "en"
 lists:
   weather:
     wildcard: true
-  forecast_day:
-    values:
-      - in: "today"
-        out: "today"
-      - in: "tonight"
-        out: "tonight"
-      - in: "tomorrow"
-        out: "tomorrow"
-      - in: "day after tomorrow"
-        out: "day after tomorrow"
-      - in: "monday"
-        out: "monday"
-      - in: "tuesday"
-        out: "tuesday"
-      - in: "wednesday"
-        out: "wednesday"
-      - in: "thursday"
-        out: "thursday"
-      - in: "friday"
-        out: "friday"
-      - in: "saturday"
-        out: "saturday"
-      - in: "sunday"
-        out: "sunday"
   day:
     values:
       - in: "today"
@@ -48,6 +24,10 @@ lists:
         out: "saturday"
       - in: "sunday"
         out: "sunday"
+  weather_tonight:
+    values:
+      - in: "tonight"
+        out: "tonight"
   part:
     values:
       - in: "this morning"
@@ -70,43 +50,114 @@ lists:
         out: "night"
       - in: "night"
         out: "night"
+  clock_hour:
+    range:
+      from: 0
+      to: 23
+  clock_minute:
+    range:
+      from: 0
+      to: 59
+  meridiem:
+    values:
+      - in: "(am|a.m.|a m|in the morning)"
+        out: "am"
+      - in: "(pm|p.m.|p m|in the afternoon|in the evening|at night)"
+        out: "pm"
+  clock_named:
+    values:
+      - in: "(noon|midday)"
+        out: "noon"
+      - in: "midnight"
+        out: "midnight"
+expansion_rules:
+  # <what_is>, <how_is> and <the> come from Home Assistant
+  weather_how_is: "(<what_is>|<how_is>)"
+  weather_what_will: "(<what_is>|what (will|would) [be]|what'll [be])"
+  weather_will_it: "((will|would) it|is it (going to|gonna))"
+  weather_going_to_be: "(going to be|gonna be)"
+  weather_temp: "(temperature|temp)"
+  weather_feel: "(hot|cold|warm|cool|chilly|freezing|humid|windy|sunny|cloudy|nice)"
+  weather_will_there_be: "(<weather_will_it>|is there going to be)"
+  weather_now: "(outside|right now|currently|now)"
+  weather_forecast: "[weather] forecast"
+  weather_forecasted: "(forecast|forecasted)"
+  weather_rain: "(rain|rain or snow|pour|be raining)"
+  weather_rain_gear: "(an umbrella|a jacket|rain gear)"
+
+  # When and where, used at the end of a sentence
+  weather_where: "[in {weather}]"
+  weather_forecast_day: "[<the>] ({day:forecast_day}|{weather_tonight:forecast_day})"
+  weather_forecast_when: "[<weather_forecast_day>] <weather_where>"
+  weather_day_where: "[for] [on] <weather_forecast_day> <weather_where>"
+  weather_rain_when: "[on] [[<the>] {day}] [{part}] <weather_where>"
+
+  # A clock time, with the day before or after it
+  weather_clock_digits: "{clock_hour}[(:|.| ){clock_minute}|[ ](o'clock|oclock)][[ ]{meridiem}]"
+  weather_clock: "(at|for|around|at about|at around) (<weather_clock_digits>|{clock_named:clock_hour})"
+  weather_forecast_clock: "([[on] <weather_forecast_day>] <weather_clock>|<weather_clock> [on] <weather_forecast_day>) <weather_where>"
+  weather_rain_day: "[<the>] ({day}|{weather_tonight:day})"
+  weather_rain_clock: "([[on] <weather_rain_day>] <weather_clock>|<weather_clock> [on] <weather_rain_day>) <weather_where>"
+
 intents:
   ViewAssistWeatherCurrent:
     data:
       - sentences:
-          - "(what's | what is | how's | how is) [the] weather [like] (outside | right now | currently | now) [in {weather}]"
-          - "(what's | what is | how's | how is) it (like | going) outside [in {weather}]"
-          - "(what's | what is) [the] (outside | current) temperature [in {weather}]"
-          - "(current | right now) weather [in {weather}]"
+          - "<weather_how_is> [<the>] weather [like] [<weather_now>] <weather_where>"
+          - "<weather_how_is> it (like|going) outside <weather_where>"
+          - "<what_is> [<the>] (outside|current) temperature <weather_where>"
+          - "(current|right now) weather <weather_where>"
   ViewAssistWeatherForecast:
     data:
       - slots:
           measure: "high"
         sentences:
-          - "(what's | what is | what will be | what will) [the] [forecast | forecasted] high [temperature] [for] [{forecast_day}] [in {weather}]"
-          - "how hot will it (be | get) [{forecast_day}] [in {weather}]"
+          - "<weather_what_will> [<the>] [<weather_forecasted>] high [temperature] [be] [for] <weather_forecast_when>"
+          - "[<the>] [<weather_forecasted>] high [temperature] <weather_day_where>"
+          - "how hot will it (be|get) <weather_forecast_when>"
       - slots:
           measure: "low"
         sentences:
-          - "(what's | what is | what will be | what will) [the] [forecast | forecasted] low [temperature] [for] [{forecast_day}] [in {weather}]"
-          - "how cold will it (be | get) [{forecast_day}] [in {weather}]"
+          - "<weather_what_will> [<the>] [<weather_forecasted>] low [temperature] [be] [for] <weather_forecast_when>"
+          - "[<the>] [<weather_forecasted>] low [temperature] <weather_day_where>"
+          - "how cold will it (be|get) <weather_forecast_when>"
       - slots:
           measure: "outlook"
         sentences:
-          - "(what's | what is | what will) [the] (forecast | weather forecast) [like] [for] [{forecast_day}] [in {weather}]"
-          - "what's the forecast [for] [{forecast_day}] [in {weather}]"
+          - "<weather_what_will> [<the>] <weather_forecast> [like] [for] <weather_forecast_when>"
+          - "[<the>] forecast [for] <weather_forecast_when>"
+          - "[<weather_what_will>] [<the>] temperature [be] <weather_day_where>"
+          - "[<weather_how_is>|<weather_what_will>] [<the>] weather [be] [like] <weather_day_where>"
+      - slots:
+          measure: "time"
+        sentences:
+          - "what (will|would) it (be|feel|look) like [outside] <weather_forecast_clock>"
+          - "<what_is> it <weather_going_to_be> like [outside] <weather_forecast_clock>"
+          - "(<weather_how_is>|<weather_what_will>|how (will|would)) [<the>] weather [be|<weather_going_to_be>] [like|looking] [outside] <weather_forecast_clock>"
+          - "[<the>] weather <weather_forecast_clock>"
+          - "[<weather_what_will>] [<the>] <weather_forecast> [be] [like] <weather_forecast_clock>"
+          - "[<weather_what_will>] [<the>] [outside] <weather_temp> [be|<weather_going_to_be>] [outside] <weather_forecast_clock>"
+          - "what <weather_temp> (will|would) it be [outside] <weather_forecast_clock>"
+          - "how <weather_feel> (will it (be|get)|would it (be|get)|is it (going to|gonna) (be|get)) [outside] <weather_forecast_clock>"
+          - "<weather_will_it> (be|get) <weather_feel> [outside] <weather_forecast_clock>"
   ViewAssistWeatherRain:
     data:
       - slots:
           precip: "snow"
         sentences:
-          - "(will it | is it going to | is there going to be) snow [on] [{day}] [{part}] [in {weather}]"
-          - "(will it | is it going to) be snowing [on] [{day}] [{part}] [in {weather}]"
+          - "<weather_will_there_be> snow <weather_rain_when>"
+          - "<weather_will_it> be snowing <weather_rain_when>"
+          - "<weather_will_there_be> snow <weather_rain_clock>"
+          - "<weather_will_it> be snowing <weather_rain_clock>"
       - slots:
           precip: "rain"
         sentences:
-          - "(will it | is it going to | is there going to be) (rain | rain or snow | pour | be raining) [on] [{day}] [{part}] [in {weather}]"
-          - "do I need (an umbrella | a jacket | rain gear) [on] [{day}] [{part}] [in {weather}]"
+          - "<weather_will_there_be> <weather_rain> <weather_rain_when>"
+          - "do I need <weather_rain_gear> <weather_rain_when>"
+          - "<weather_will_there_be> <weather_rain> <weather_rain_clock>"
+          - "do I need <weather_rain_gear> <weather_rain_clock>"
+          - "[<what_is>] [<the>] chance[s] of rain <weather_rain_when>"
+          - "[<what_is>] [<the>] chance[s] of rain <weather_rain_clock>"
 responses:
   intents:
     ViewAssistWeatherCurrent:
@@ -135,10 +186,11 @@ responses:
         {% elif slots.error == 'unsupported' %}That weather entity doesn't give a forecast I can use.
         {% elif slots.error == 'passed' %}That time has already passed.
         {% elif slots.error == 'no_data' %}Sorry, I don't have a forecast for that.
+        {% elif slots.measure == 'time' %}{% set clock = 'noon' if (slots.clock_hour, slots.clock_minute) == (12, 0) else ('midnight' if (slots.clock_hour, slots.clock_minute) == (0, 0) else ((slots.clock_hour % 12) or 12) ~ (':%02d' % slots.clock_minute if slots.clock_minute else '') ~ (' AM' if slots.clock_hour < 12 else ' PM')) %}{{ 'At' if slots.day == 'today' else title ~ ' at' }} {{ clock }} it will be {% if slots.condition %}{{ condition_words.get(slots.condition, slots.condition) }}{% if slots.temperature is not none %} and {% endif %}{% endif %}{% if slots.temperature is not none %}{{ slots.temperature }} degrees{% endif %}, with {% if slots.rain_band == 'none' %}no {{ slots.rain_word }} expected{% elif slots.rain_chance is not none %}a {{ slots.rain_chance }} percent chance of {{ slots.rain_word }}{% else %}{{ slots.rain_word }} likely{% endif %}.
         {% elif slots.measure == 'high' %}The forecasted high {{ when }} is {{ slots.value }} degrees.
         {% elif slots.measure == 'low' %}The forecasted low {{ when }} is {{ slots.value }} degrees.
-        {% else %}{{ title }}{% if slots.condition %} will be {{ condition_words.get(slots.condition, slots.condition) }}{% endif %}{% if slots.high is not none %}, with a high of {{ slots.high }} degrees{% endif %}{% if slots.low is not none %}{% if slots.high is not none %} and{% else %}, with{% endif %} a low of {{ slots.low }} degrees{% endif %}.
-        {% if slots.rain_band == 'slight' %}There's a slight chance of {{ slots.rain_word }}{% if slots.rain_chance is not none %}, about {{ slots.rain_chance }} percent{% endif %}{% elif slots.rain_band == 'scattered' %}Scattered {{ slots.rain_word }} showers are possible{% elif slots.rain_band == 'likely' %}{{ slots.rain_word|capitalize }} is likely{% elif slots.rain_band == 'heavy' %}Heavy {{ slots.rain_word }} is expected{% endif %}{% if slots.rain_band != 'slight' and slots.rain_chance is not none %}, with a {{ slots.rain_chance }} percent chance{% endif %}{% if slots.rain_band in ['slight', 'scattered', 'likely', 'heavy'] %}.{% endif %}
+        {% else %}{{ title }}{% if slots.condition %}{% if slots.rolled %}'s forecast is {% else %} will be {% endif %}{{ condition_words.get(slots.condition, slots.condition) }}{% endif %}{% if slots.high is not none %}, with a high of {{ slots.high }} degrees{% endif %}{% if slots.low is not none %}{% if slots.high is not none %} and{% else %}, with{% endif %} a low of {{ slots.low }} degrees{% endif %}.
+        {% if slots.rain_band == 'slight' %}There's a slight chance of {{ slots.rain_word }}{% if slots.rain_chance is not none %}, about {{ slots.rain_chance }} percent{% endif %}{% elif slots.rain_band == 'scattered' %}Scattered {{ slots.rain_word }} showers are possible{% elif slots.rain_band == 'likely' %}{{ slots.rain_word|capitalize }} is likely{% elif slots.rain_band == 'heavy' %}Heavy {{ slots.rain_word }} is expected{% endif %}{% if slots.rain_band in ['scattered', 'likely', 'heavy'] and slots.rain_chance is not none %}, with a {{ slots.rain_chance }} percent chance{% endif %}{% if slots.rain_band in ['slight', 'scattered', 'likely', 'heavy'] %}.{% endif %}
         {% endif %}
     ViewAssistWeatherRain:
       default: >
@@ -146,6 +198,7 @@ responses:
         {% set part_words = {'morning': 'this morning', 'afternoon': 'this afternoon', 'evening': 'this evening', 'night': 'tonight'} %}
         {% set day_text = day_words.get(slots.day, 'on ' ~ slots.day|capitalize) %}
         {% set when = 'tonight' if (slots.part == 'night' and slots.day == 'today') else (day_text ~ ' night' if slots.part == 'night' else (part_words[slots.part] if (slots.part and slots.day == 'today') else (day_text ~ ' ' ~ slots.part if slots.part else day_text))) %}
+        {% if slots.clock_hour is defined and not slots.error %}{% set clock = 'noon' if (slots.clock_hour, slots.clock_minute) == (12, 0) else ('midnight' if (slots.clock_hour, slots.clock_minute) == (0, 0) else ((slots.clock_hour % 12) or 12) ~ (':%02d' % slots.clock_minute if slots.clock_minute else '') ~ (' AM' if slots.clock_hour < 12 else ' PM')) %}{% set when = ('' if slots.day == 'today' else ('tonight' if slots.day == 'tonight' else day_text) ~ ' ') ~ 'at ' ~ clock %}{% endif %}
         {% if slots.error == 'not_found' %}Sorry, I couldn't find {{ slots.name }}.
         {% elif slots.error == 'no_entity' %}I can't find a weather entity to check.
         {% elif slots.error == 'unsupported' %}That weather entity doesn't give a forecast I can use.

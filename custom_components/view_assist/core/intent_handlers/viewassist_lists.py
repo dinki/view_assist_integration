@@ -16,7 +16,11 @@ from homeassistant.components.todo.intent import INTENT_LIST_ADD_ITEM
 from homeassistant.helpers import intent
 from homeassistant.helpers.intent import Intent, IntentResponse
 
-from ...const import LIST_VIEW_FONT_SIZE  # noqa: TID252
+from ...const import (  # noqa: TID252
+    LAST_READ_CALENDAR,
+    LAST_READ_LIST,
+    LIST_VIEW_FONT_SIZE,
+)
 from ...devices.status import StatusManager  # noqa: TID252
 from . import IntentOverrideHandler, VAIntentResponseErrorCode
 
@@ -235,6 +239,11 @@ class VAShowListIntentHandler(IntentOverrideHandler):
         else:
             all_list = False
 
+        # Without a View Assist device there is no memory for "read the rest"
+        device_info = self.get_device_info(intent_obj)
+        if device_info.entry is None:
+            all_list = True
+
         match_result = self.get_matched_targets(
             intent_obj,
             domains={TODO_DOMAIN},
@@ -279,9 +288,9 @@ class VAShowListIntentHandler(IntentOverrideHandler):
 
         # If didnt real all list, save the last read list in temporary memory
         if not all_list:
-            device_info = self.get_device_info(intent_obj)
             sm = StatusManager.get(hass, device_info.entry)
-            sm.memory.memorise("last_read_list", target_list.entity_id)
+            sm.memory.memorise(LAST_READ_LIST, target_list.entity_id)
+            sm.memory.forget(LAST_READ_CALENDAR)
 
         return response
 
@@ -310,11 +319,30 @@ class VAReadRestListIntentHandler(IntentOverrideHandler):
         hass = intent_obj.hass
         device_info = self.get_device_info(intent_obj)
 
+        response = self.create_override_handler_response(intent_obj)
+
+        if device_info.entry is None:
+            response.async_set_error(VAIntentResponseErrorCode.NOT_FOUND)
+            return response
+
         # Get list from device status
         sm = StatusManager.get(hass, device_info.entry)
-        last_list = sm.memory.recall("last_read_list")
+        last_list = sm.memory.recall(LAST_READ_LIST)
 
-        response = self.create_override_handler_response(intent_obj)
+        # "Read the rest" goes on with whatever was read last, also a calendar
+        last_calendar = sm.memory.recall(LAST_READ_CALENDAR)
+        if last_calendar and "name" not in intent_obj.slots:
+            sm.memory.forget(LAST_READ_CALENDAR)
+            response.async_set_speech_slots(
+                {
+                    "name": last_calendar["name"],
+                    "item_names": last_calendar["items"],
+                }
+            )
+            response.async_set_view_data(
+                last_calendar["view_data"] | {"navigate_as": "ViewAssistShowCalendar"}
+            )
+            return response
 
         # Compare if asked for list
         if "name" in intent_obj.slots:
@@ -358,6 +386,6 @@ class VAReadRestListIntentHandler(IntentOverrideHandler):
         )
 
         # Clear the last read list from memory
-        sm.memory.forget("last_read_list")
+        sm.memory.forget(LAST_READ_LIST)
 
         return response

@@ -1,0 +1,157 @@
+# View Assist Sentences for Calendars
+# Titles, days, times and lengths are found in core/calendar/parser.py
+language: "en"
+
+lists:
+  calendar_request:
+    wildcard: true
+  calendar_name:
+    wildcard: true
+  calendar_when:
+    wildcard: true
+  calendar_amount:
+    range:
+      from: 1
+      to: 365
+  calendar_unit:
+    values:
+      - in: "(minute|minutes)"
+        out: "minutes"
+      - in: "(hour|hours)"
+        out: "hours"
+      - in: "(day|days)"
+        out: "days"
+      - in: "(week|weeks)"
+        out: "weeks"
+      - in: "(month|months)"
+        out: "months"
+  calendar_day:
+    values:
+      - "today"
+      - "tonight"
+      - "tomorrow"
+      - "this week"
+      - "next week"
+      - "this weekend"
+      - "next weekend"
+      - "this month"
+      - "next month"
+      - "monday"
+      - "tuesday"
+      - "wednesday"
+      - "thursday"
+      - "friday"
+      - "saturday"
+      - "sunday"
+      - "this monday"
+      - "this tuesday"
+      - "this wednesday"
+      - "this thursday"
+      - "this friday"
+      - "this saturday"
+      - "this sunday"
+      - "next monday"
+      - "next tuesday"
+      - "next wednesday"
+      - "next thursday"
+      - "next friday"
+      - "next saturday"
+      - "next sunday"
+
+expansion_rules:
+  calendar_add: "(add|put|schedule|create|make|set up|book)"
+  calendar_remove: "(remove|delete|cancel|take)"
+  calendar_kind: "(event|appointment|meeting)"
+  calendar_ask: "(what is|what's|what do I have|what do we have|is there anything|do I have anything) on"
+  calendar_show: "(show|show me|display|open|read|read me)"
+
+# The sentence with the fewest wildcards wins, and the timer command sentence has two.
+# So the calendar name is left in the request, and found in the intent handler.
+intents:
+  ViewAssistCalendarAdd:
+    data:
+      - sentences:
+          - "<calendar_add> {calendar_request:request} calendar"
+          - "<calendar_add> {calendar_request:request} calendar {calendar_when:when}"
+          - "<calendar_add> {calendar_request:request} calendar in {calendar_amount:amount} {calendar_unit:unit}"
+        slots:
+          ends_with_calendar: true
+      - sentences:
+          - "schedule {calendar_request:request}"
+          - "<calendar_add> [a|an] [new] [calendar] <calendar_kind> {calendar_request:request}"
+  ViewAssistCalendarRemove:
+    data:
+      - sentences:
+          - "<calendar_remove> {calendar_request:request} calendar"
+          - "<calendar_remove> {calendar_request:request} calendar {calendar_when:when}"
+        slots:
+          ends_with_calendar: true
+      - sentences:
+          - "(remove|delete|cancel) {calendar_request:request} <calendar_kind>"
+          - "(remove|delete|cancel) {calendar_request:request} <calendar_kind> {calendar_when:when}"
+  ViewAssistShowCalendar:
+    data:
+      - sentences:
+          - "<calendar_ask> {calendar_name:name} calendar"
+          - "<calendar_ask> {calendar_name:name} calendar [on|for] {calendar_day:when}"
+          - "<calendar_ask> {calendar_name:name} calendar {calendar_when:when}"
+          - "<calendar_show> {calendar_name:name} calendar"
+          - "<calendar_show> {calendar_name:name} calendar [on|for] {calendar_day:when}"
+      - sentences:
+          - "read [me] the rest of {calendar_name:name} calendar"
+          - "what else is on {calendar_name:name} calendar"
+        slots:
+          rest: true
+
+responses:
+  intents:
+    ViewAssistCalendarAdd:
+      default: &calendar_change >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set name = slots.name if slots.name is defined else none %}
+        {% if error == 'cannot_ask' %}
+          Sorry, I can only change a calendar from a device that can listen for your answer.
+        {% elif error == 'no_calendars' %}
+          Sorry, I don't have a calendar that I can change.
+        {% elif error == 'read_only' %}
+          Sorry, I can't change {{ name }}. It is read only.
+        {% elif error == 'not_found' %}
+          Sorry, I could not find a calendar named {{ name }}.
+        {% endif %}
+    ViewAssistCalendarRemove:
+      default: *calendar_change
+    ViewAssistShowCalendar:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set name = slots.name if slots.name is defined else none %}
+        {% set events = slots.events if slots.events is defined else [] %}
+        {% set count = slots.count if slots.count is defined else 0 %}
+        {% set day = slots.day if slots.day is defined else none %}
+        {% set period = ' ' ~ day if day else (' in the next 7 days' if slots.is_default is defined and slots.is_default else ' then') %}
+        {% set list = events[0] if events | length == 1 else events[:-1] | join('. ') ~ '. And ' ~ events | last if events else '' %}
+        {% if error == 'no_calendars' %}
+          Sorry, I don't have any calendars.
+        {% elif error == 'which_calendar' %}
+          Please say which calendar you want.
+        {% elif error == 'not_active_list' %}
+          There is nothing more to read.
+        {% elif error == 'unavailable' %}
+          Sorry, I could not read {{ name }}.
+        {% elif error %}
+          Sorry, I could not find a calendar named {{ name }}.
+        {% elif slots.asking is defined and slots.asking %}
+        {% elif slots.rest %}
+          {% if count == 0 %}
+            There is nothing more on {{ name }}.
+          {% else %}
+            The rest of {{ name }}: {{ list }}.
+          {% endif %}
+        {% elif count == 0 %}
+          There is nothing on {{ name }}{{ period }}.
+        {% elif count == 1 %}
+          There is 1 event on {{ name }}{{ period }}. {{ list }}.
+        {% elif count > events | length %}
+          There are {{ count }} events on {{ name }}{{ period }}. The first {{ events | length }} are: {{ list }}. Say read the rest to hear more.
+        {% else %}
+          There are {{ count }} events on {{ name }}{{ period }}. {{ list }}.
+        {% endif %}

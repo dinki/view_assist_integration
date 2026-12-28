@@ -1,6 +1,7 @@
 language: "en"
 expansion_rules:
   show: "(show|display)"
+  show_me: "<show> [me]"
 lists:
   device:
     wildcard: true
@@ -9,7 +10,7 @@ intents:
   ViewAssistShowMe:
     data:
       - sentences:
-          - "<show> [me] [my|the] {device}"
+          - "<show_me> [<the>] {device}"
 responses:
   intents:
     ViewAssistShowMe:
