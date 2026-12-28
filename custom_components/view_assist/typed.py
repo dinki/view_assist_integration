@@ -76,6 +76,8 @@ class VABackgroundMode(StrEnum):
     DOWNLOAD_RANDOM = "download"
     DOWNLOAD_URL = "custom_url"
     IMMICH_RANDOM = "immich_random"
+    MEDIA_SOURCE = "media_source"
+    MEDIA_SOURCE_RANDOM = "media_source_random"
     LINKED = "link_to_entity"
 
 
@@ -116,6 +118,7 @@ class BackgroundConfig:
     background_mode: str | None = None
     background: str | None = None
     rotate_background_path: str | None = None
+    rotate_background_media_folder: dict[str, Any] | None = None
     rotate_background_linked_entity: str | None = None
     rotate_background_interval: int | None = None
     immich_server_url: str | None = None

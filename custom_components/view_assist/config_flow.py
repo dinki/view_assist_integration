@@ -22,6 +22,8 @@ from homeassistant.helpers.selector import (
     DeviceSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
+    MediaSelector,
+    MediaSelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -79,6 +81,7 @@ from .const import (
     CONF_ORIENTATION_SENSOR,
     CONF_ROTATE_BACKGROUND_INTERVAL,
     CONF_ROTATE_BACKGROUND_LINKED_ENTITY,
+    CONF_ROTATE_BACKGROUND_MEDIA_FOLDER,
     CONF_ROTATE_BACKGROUND_PATH,
     CONF_SCREEN_MODE,
     CONF_SINGLE_TAP_ACTION,
@@ -278,6 +281,9 @@ async def get_dashboard_options_schema(
         ),
         vol.Optional(CONF_BACKGROUND): str,
         vol.Optional(CONF_ROTATE_BACKGROUND_PATH): str,
+        vol.Optional(CONF_ROTATE_BACKGROUND_MEDIA_FOLDER): MediaSelector(
+            MediaSelectorConfig(accept=["directory", "image/*"])
+        ),
         vol.Optional(CONF_ROTATE_BACKGROUND_INTERVAL): int,
         vol.Optional(CONF_IMMICH_SERVER_URL): str,
         vol.Optional(CONF_IMMICH_API_KEY): TextSelector(

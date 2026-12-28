@@ -6,11 +6,19 @@ import hashlib
 import logging
 from pathlib import Path
 import random
+import shutil
 
+from aiohttp import ClientError
 import requests
 
+from homeassistant.components import media_source
+from homeassistant.components.media_player import (
+    BrowseError,
+    async_process_play_media_url,
+)
 from homeassistant.components.media_source import helper as media_source_helpers
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -23,15 +31,26 @@ from ..helpers import (  # noqa: TID252
     get_entity_attribute,
     get_sensor_entity_from_instance,
 )
-from ..typed import (  # noqa: TID252
-    VABackgroundMode,
-    VAConfigEntry,
-    VAEvent,
-    VAEventType,
-)
+from ..typed import VABackgroundMode, VAConfigEntry, VAEvent, VAEventType  # noqa: TID252
 from .base import DeviceModule
 
 _LOGGER = logging.getLogger(__name__)
+
+MEDIA_SOURCE_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "image/avif": ".avif",
+    "image/bmp": ".bmp",
+}
+IMMICH_MEDIA_SOURCE = f"{media_source.URI_SCHEME}immich/"
+# Sources of streams and speech, which have no pictures to show
+EXCLUDED_MEDIA_SOURCES = tuple(
+    f"{media_source.URI_SCHEME}{domain}"
+    for domain in ("camera", "radio_browser", "tts")
+)
+MAX_MEDIA_SOURCE_FOLDERS = 100
 
 
 class BackgroundImageManager(DeviceModule):
@@ -57,6 +76,7 @@ class BackgroundImageManager(DeviceModule):
         self.mode = VABackgroundMode.DEFAULT_BACKGROUND
         self.rotation_interval = 10  # Default to 10 minutes
         self.current_image_path: Path | None = None
+        self._media_source_current: str | None = None
         self._task = None
 
     async def async_setup(self) -> bool:
@@ -159,6 +179,10 @@ class BackgroundImageManager(DeviceModule):
                 image_path = await self._get_download_image_path(source_path)
             elif self.mode == VABackgroundMode.IMMICH_RANDOM:
                 image_path = await self._get_immich_image_path()
+            elif self.mode == VABackgroundMode.MEDIA_SOURCE:
+                image_path = await self._get_media_source_image_path()
+            elif self.mode == VABackgroundMode.MEDIA_SOURCE_RANDOM:
+                image_path = await self._get_media_source_image_path(randomise=True)
 
         if image_path is None:
             # If error getting image, revert to default
@@ -200,6 +224,132 @@ class BackgroundImageManager(DeviceModule):
             ImageProvider.get_immich_random_image,
             self._hass,
             self._config,
+        )
+
+    async def _get_media_source_image_ids(
+        self, folder_id: str, randomise: bool
+    ) -> list[str]:
+        """Return the images in a media source folder, and its subfolders."""
+        content_ids: set[str] = set()
+        seen = {folder_id}
+        pending = [folder_id]
+        browsed_count = 0
+
+        while pending and browsed_count < MAX_MEDIA_SOURCE_FOLDERS:
+            current_id = pending.pop(0)
+            browsed_count += 1
+            try:
+                browsed = await media_source.async_browse_media(self._hass, current_id)
+            except (BrowseError, ValueError) as ex:
+                _LOGGER.warning(
+                    "Unable to browse media source folder %s: %s", current_id, ex
+                )
+                continue
+
+            for child in browsed.children or []:
+                child_id = child.media_content_id
+                if child.can_expand:
+                    if child_id not in seen and not child_id.startswith(
+                        EXCLUDED_MEDIA_SOURCES
+                    ):
+                        seen.add(child_id)
+                        pending.append(child_id)
+                elif child.media_content_type in MEDIA_SOURCE_IMAGE_TYPES or (
+                    child_id.startswith(IMMICH_MEDIA_SOURCE)
+                    and child.media_content_type.startswith("image/")
+                ):
+                    content_ids.add(child_id)
+
+            if randomise:
+                # Vary which folders are reached when there are more than the limit
+                random.shuffle(pending)
+
+        if pending:
+            _LOGGER.debug(
+                "Only looked in the first %s folders of %s",
+                MAX_MEDIA_SOURCE_FOLDERS,
+                folder_id,
+            )
+        return sorted(content_ids)
+
+    async def _get_media_source_image_path(
+        self, randomise: bool = False
+    ) -> Path | None:
+        """Copy the next or a random image from a media source folder into the served images folder."""
+        folder = self._config.runtime_data.dashboard.background_settings.rotate_background_media_folder
+        if not folder or not (folder_id := folder["media_content_id"]):
+            _LOGGER.warning("No media source folder set for %s", self.name)
+            return None
+
+        if folder["media_content_type"].startswith("image/"):
+            content_ids = [folder_id]
+        else:
+            content_ids = await self._get_media_source_image_ids(folder_id, randomise)
+        if not content_ids:
+            _LOGGER.warning("No images found in media source folder %s", folder_id)
+            return None
+
+        if randomise:
+            candidates = [c for c in content_ids if c != self._media_source_current]
+            content_id = random.choice(candidates or content_ids)
+        elif self._media_source_current in content_ids:
+            index = content_ids.index(self._media_source_current)
+            content_id = content_ids[(index + 1) % len(content_ids)]
+        else:
+            content_id = content_ids[0]
+
+        try:
+            play = await media_source.async_resolve_media(self._hass, content_id, None)
+        except media_source.Unresolvable as ex:
+            _LOGGER.warning(
+                "Unable to resolve media source image %s: %s", content_id, ex
+            )
+            return None
+
+        play_url = play.url
+        mime_type = play.mime_type
+        if content_id.startswith(IMMICH_MEDIA_SOURCE) and "/fullsize/" in play_url:
+            # Originals may be HEIC or RAW, which browsers can't display
+            play_url = f"{play_url.partition('/fullsize/')[0]}/preview/image/jpeg"
+            mime_type = "image/jpeg"
+
+        extension = MEDIA_SOURCE_IMAGE_TYPES.get(mime_type)
+        if extension is None:
+            _LOGGER.warning(
+                "Media source item %s is not a supported image type (%s)",
+                content_id,
+                mime_type,
+            )
+            return None
+
+        image = Path(
+            self._hass.config.config_dir,
+            DOMAIN,
+            IMAGE_PATH,
+            f"media_source_{self._config.entry_id.lower()}_{slugify(self.name)}{extension}",
+        )
+
+        self._media_source_current = content_id
+
+        if play.path is not None:
+            return await self._hass.async_add_executor_job(
+                ImageProvider.copy_image, play.path, image
+            )
+
+        # Image entities resolve to a never-ending stream
+        url = async_process_play_media_url(
+            self._hass,
+            play_url.replace("/api/image_proxy_stream/", "/api/image_proxy/", 1),
+        )
+        try:
+            response = await async_get_clientsession(self._hass).get(url)
+            response.raise_for_status()
+            content = await response.read()
+        except (ClientError, TimeoutError) as ex:
+            _LOGGER.warning("Unable to download media source image %s: %s", url, ex)
+            return None
+        return await self._hass.async_add_executor_job(
+            ImageProvider.write_image, content, image
         )
 
     async def _handle_linked_image_change_event(self, event: VAEvent | None = None):
@@ -249,6 +399,28 @@ class ImageProvider:
             modified_time = dt.fromtimestamp(file_path.stat().st_mtime)
             return (dt.now() - modified_time).total_seconds() / 60
         return None
+
+    @staticmethod
+    def copy_image(source: Path, image: Path) -> Path | None:
+        """Copy an image file into place."""
+        try:
+            image.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, image)
+        except OSError as ex:
+            _LOGGER.warning("Unable to copy background image %s: %s", source, ex)
+            return None
+        return image
+
+    @staticmethod
+    def write_image(content: bytes, image: Path) -> Path | None:
+        """Write image bytes into place."""
+        try:
+            image.parent.mkdir(parents=True, exist_ok=True)
+            image.write_bytes(content)
+        except OSError as ex:
+            _LOGGER.warning("Unable to save background image %s: %s", image, ex)
+            return None
+        return image
 
     @staticmethod
     def get_download_image(
@@ -327,18 +499,14 @@ class ImageProvider:
             )
             return None
         if not 200 <= response.status_code < 300:
-            _LOGGER.warning(
-                "Immich returned HTTP %s for %s", response.status_code, url
-            )
+            _LOGGER.warning("Immich returned HTTP %s for %s", response.status_code, url)
             return None
         return response
 
     @staticmethod
     def _immich_album_id(server: str, api_key: str, album_name: str) -> str | None:
         """Look up an album ID from its exact name."""
-        response = ImageProvider._immich_request(
-            "GET", f"{server}/api/albums", api_key
-        )
+        response = ImageProvider._immich_request("GET", f"{server}/api/albums", api_key)
         if response is None:
             return None
         try:

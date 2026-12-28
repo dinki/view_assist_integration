@@ -105,12 +105,14 @@
               "background_mode": "Izvor slike pozadine",
               "background": "Podrazumevana pozadina",
               "rotate_background_path": "Putanja ili URL slike",
+              "rotate_background_media_folder": "Fascikla medijskog izvora",
               "rotate_background_linked_entity": "Povezani entitet",
               "rotate_background_interval": "Interval rotiranja"
             },
             "data_description": {
               "background": "URL podrazumevane slike pozadine",
               "rotate_background_path": "Putanja unutar config/view_assist za učitavanje slika u lokalnim režimima fajlova. URL za učitavanje slika u URL režimu",
+              "rotate_background_media_folder": "Fascikla iz koje se učitavaju slike u režimima medijskog izvora, uključujući najviše 100 podfascikli. Otvorite fasciklu u pregledaču medija, pa je izaberite na vrhu. Ako izaberete jednu sliku, prikazuje se samo ta slika",
               "rotate_background_linked_entity": "View Assist entitet za povezivanje pozadine",
               "rotate_background_interval": "Interval u minutima za rotiranje pozadine"
             }
@@ -243,6 +245,8 @@
         "local_random": "Slučajna slika iz lokalne putanje",
         "download": "Slučajna slika sa unsplash.com",
         "custom_url": "Slika sa prilagođenog URL-a",
+        "media_source": "Slike po redu iz medijskog izvora",
+        "media_source_random": "Slučajna slika iz medijskog izvora",
         "link_to_entity": "Ogledalo drugog View Assist uređaja"
       }
     },
@@ -263,6 +267,10 @@
     }
   },
   "issues": {
+    "immich_background_deprecated": {
+      "title": "Immich opcija pozadine je zastarela za {name}",
+      "description": "**{name}** koristi opciju pozadine *Random photo from Immich server*, koja je zastarela i biće uklonjena u budućoj verziji.\n\nDa biste nastavili da koristite svoje Immich fotografije:\n\n1. Podesite Immich integraciju u Home Assistant-u.\n2. Otvorite View Assist opcije za **{name}** i idite na podešavanja pozadine u opcijama kontrolne table.\n3. Za izvor slike pozadine izaberite *Slučajna slika iz medijskog izvora*.\n4. U polju *Fascikla medijskog izvora* otvorite Immich i izaberite album ili drugu kolekciju.\n\nOvo upozorenje nestaje kada se nova opcija sačuva."
+    },
     "no_resource_version": {
       "title": "Rešite probleme sa verzijom resursa View Assist",
       "description": "Pomoćni plugin View Assist resursa nema identifikator verzije. Ovo može uzrokovati da se ne koristi najnovija verzija. Uklonite resurs i ponovo pokrenite Home Assistant da biste rešili problem."

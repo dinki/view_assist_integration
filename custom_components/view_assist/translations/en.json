@@ -104,6 +104,7 @@
               "background_mode": "Background image source",
               "background": "Default background",
               "rotate_background_path": "Image path or url",
+              "rotate_background_media_folder": "Media source folder",
               "rotate_background_linked_entity": "Linked entity",
               "rotate_background_interval": "Rotation interval",
               "immich_server_url": "Immich server URL",
@@ -113,6 +114,7 @@
             "data_description": {
               "background": "The default background image url",
               "rotate_background_path": "A path under config/view_assist to load images from in local file modes. A url to load images from in url mode",
+              "rotate_background_media_folder": "Folder to load images from in media source modes, including up to 100 folders inside it. Open the folder in the media browser, then press Select at the top. Selecting a single image shows only that image",
               "rotate_background_linked_entity": "View Assist entity to link the background to",
               "rotate_background_interval": "Interval in minutes to rotate the background",
               "immich_server_url": "Address and port of your Immich server, e.g. http://192.168.0.35:2283",
@@ -335,7 +337,9 @@
         "download": "Random image from unsplash.com",
         "custom_url": "Image from custom url",
         "link_to_entity": "Mirror another View Assist device",
-        "immich_random": "Random photo from Immich server"
+        "immich_random": "Random photo from Immich server",
+        "media_source": "Sequenced image from media source",
+        "media_source_random": "Random image from media source"
       }
     },
     "menu_icons_selector": {
@@ -379,6 +383,10 @@
     }
   },
   "issues": {
+    "immich_background_deprecated": {
+      "title": "Immich background option is deprecated for {name}",
+      "description": "**{name}** uses the *Random photo from Immich server* background option, which is deprecated and will be removed in a future release.\n\nTo keep using your Immich photos:\n\n1. Set up the Immich integration in Home Assistant.\n2. Open the View Assist options for **{name}** and go to the background settings in the dashboard options.\n3. Set the background image source to *Random image from media source*.\n4. In *Media source folder*, open Immich, choose an album or other collection, and press Select.\n\nThis repair clears once the new option is saved."
+    },
     "no_resource_version": {
       "title": "Fix View Assist resource version issues",
       "description": "The view assist helper plugin resource has no version identifier.  This can cause it not to use the latest version.  Please remove the resource and restart Home Assistant to fix it."

@@ -105,12 +105,14 @@
               "background_mode": "Hintergrundbildquelle",
               "background": "Standard-Hintergrund",
               "rotate_background_path": "Bildpfad oder URL",
+              "rotate_background_media_folder": "Medienquellen-Ordner",
               "rotate_background_linked_entity": "Verknüpfte Entität",
               "rotate_background_interval": "Rotationsintervall"
             },
             "data_description": {
               "background": "Die Standard-Hintergrundbild-URL",
               "rotate_background_path": "Ein Pfad unter config/view_assist zum Laden von Bildern in lokalen Dateimodi. Eine URL zum Laden von Bildern im URL-Modus",
+              "rotate_background_media_folder": "Ordner, aus dem in den Medienquellen-Modi Bilder geladen werden, einschließlich bis zu 100 Unterordnern. Den Ordner im Medienbrowser öffnen und dann oben auswählen. Wird ein einzelnes Bild ausgewählt, wird nur dieses angezeigt",
               "rotate_background_linked_entity": "View Assist-Entität, mit der der Hintergrund verknüpft werden soll",
               "rotate_background_interval": "Intervall in Minuten für die Hintergrundrotation"
             }
@@ -243,6 +245,8 @@
         "local_random": "Zufälliges Bild aus lokalem Dateipfad",
         "download": "Zufälliges Bild von unsplash.com",
         "custom_url": "Bild von benutzerdefinierter URL",
+        "media_source": "Bildfolge aus Medienquelle",
+        "media_source_random": "Zufälliges Bild aus Medienquelle",
         "link_to_entity": "Anderes View Assist-Gerät spiegeln"
       }
     },
@@ -263,6 +267,10 @@
     }
   },
   "issues": {
+    "immich_background_deprecated": {
+      "title": "Immich-Hintergrundoption für {name} ist veraltet",
+      "description": "**{name}** verwendet die Hintergrundoption *Random photo from Immich server*. Diese ist veraltet und wird in einer zukünftigen Version entfernt.\n\nSo verwenden Sie Ihre Immich-Fotos weiter:\n\n1. Richten Sie die Immich-Integration in Home Assistant ein.\n2. Öffnen Sie die View Assist-Optionen für **{name}** und dort die Hintergrundeinstellungen in den Dashboard-Optionen.\n3. Wählen Sie als Quelle für das Hintergrundbild *Zufälliges Bild aus Medienquelle*.\n4. Öffnen Sie unter *Medienquellen-Ordner* Immich und wählen Sie ein Album oder eine andere Sammlung aus.\n\nDiese Meldung verschwindet, sobald die neue Option gespeichert ist."
+    },
     "no_resource_version": {
       "title": "View Assist-Ressourcenversionsprobleme beheben",
       "description": "Die View Assist Helper-Plugin-Ressource hat keine Versionskennung. Dies kann dazu führen, dass nicht die neueste Version verwendet wird. Bitte entfernen Sie die Ressource und starten Sie Home Assistant neu, um das Problem zu beheben."
