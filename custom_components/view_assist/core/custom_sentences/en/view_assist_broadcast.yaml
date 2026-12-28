@@ -36,3 +36,32 @@ responses:
         {% else %}
             "I have announced {{message}} {{area_text}}."
         {% endif %}
+
+      # Shown on the screen of every satellite. Not spoken.
+      broadcast_view: >
+        {% set area = slots.source_area if slots.source_area is defined else none %}
+        {% if area %}
+            Broadcast message from {{ area }}:
+        {% else %}
+            Broadcast message:
+        {% endif %}
+        <br><br>
+        {{ slots.message }}
+
+      # Titles of the screens with the message and with the question
+      broadcast_title: "Announcement"
+      broadcast_question_title: "Broadcast"
+
+      # Spoken when a broadcast has no message, so the satellite asks for it
+      broadcast_question: "What's the message?"
+      # Answers that cancel the broadcast, in lower case with commas between them
+      broadcast_cancel_words: "cancel, cancel that, never mind, nevermind, stop"
+      broadcast_cancelled: "Okay, broadcast cancelled."
+      broadcast_nothing_heard: "I didn't hear a message, so nothing was sent."
+      broadcast_failed: "Sorry, the broadcast failed."
+      broadcast_sent: >
+        {% if slots.area is defined and slots.area %}
+            I have sent your message to the {{ slots.area }}.
+        {% else %}
+            I have sent your message to all areas.
+        {% endif %}

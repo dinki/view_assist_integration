@@ -45,6 +45,8 @@ class DeviceIntentsHandler(DeviceModule):
         self.current_conversation_id: str | None = None
 
         self.has_intent_handler_response: bool = False
+        # Set by a handler to keep its message instead of showing the spoken response
+        self.keep_message: bool = False
         self.view_data = {}
 
         self.register_listener()
@@ -99,6 +101,7 @@ class DeviceIntentsHandler(DeviceModule):
 
         if "command" in payload and "response" not in payload:
             self.has_intent_handler_response = False
+            self.keep_message = False
 
         entity_cards = []
         todo_lists = []
@@ -117,7 +120,7 @@ class DeviceIntentsHandler(DeviceModule):
             if response == "*":
                 return
 
-            view_data = {"message": response}
+            view_data = {} if self.keep_message else {"message": response}
 
             if not self.has_intent_handler_response:
                 word_count = len(response.split())
@@ -177,6 +180,7 @@ class DeviceIntentsHandler(DeviceModule):
         intent_type = intent_obj.intent_type
         view_data = dict(view_data or {})
         view_intent = view_data.pop("navigate_as", intent_type)
+        self.keep_message = view_data.pop("keep_message", False)
 
         # --------------------------------------------------------------------------------
         # Extract relevant information from the intent and response
