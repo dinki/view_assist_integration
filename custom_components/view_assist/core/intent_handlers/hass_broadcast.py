@@ -9,6 +9,7 @@ from homeassistant.components.assist_satellite import (
     DOMAIN as ASSIST_SATELLITE_DOMAIN,
     AssistSatelliteEntityFeature,
 )
+from homeassistant.components.conversation import async_get_agent
 from homeassistant.const import STATE_ON
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import (
@@ -16,6 +17,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     intent,
+    template,
 )
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.intent import (
@@ -34,7 +36,7 @@ from ...helpers import (  # noqa: TID252
     get_entity_id_from_conversation_device_id,
 )
 from ...typed import VAEvent, VAEventType  # noqa: TID252
-from ..voice_broadcast import QUESTION, VoiceBroadcastManager
+from ..voice_broadcast import BroadcastTexts, VoiceBroadcastManager
 from . import IntentOverrideHandler, IntentOverrideResponse, VAIntentResponseErrorCode
 
 EXCLUDED_DOMAINS: Final[set[str]] = {"voip"}
@@ -42,6 +44,8 @@ EXCLUDED_DOMAINS: Final[set[str]] = {"voip"}
 _LOGGER = logging.getLogger(__name__)
 
 CONVERSATION_PLATFORM = "conversation"
+# Used for texts that the custom sentences of a language do not have yet
+FALLBACK_LANGUAGE = "en"
 # Read by an AI agent, not spoken
 AGENT_NOTE = (
     "Nothing has been sent yet. The device is now asking the user for the message. "
@@ -69,17 +73,75 @@ def _is_do_not_disturb(hass: HomeAssistant, device_id: str) -> bool:
     return sm is not None and sm.do_not_disturb in (STATE_ON, True)
 
 
-def _get_view_data(message: str) -> dict[str, Any]:
+def _get_source_area(intent_obj: Intent) -> str | None:
+    """Return the name of the area that a broadcast is sent from."""
+    hass = intent_obj.hass
+    dev_reg = dr.async_get(hass)
+    area_id = None
+    if intent_obj.satellite_id and (
+        entry := er.async_get(hass).async_get(intent_obj.satellite_id)
+    ):
+        area_id = _get_entity_area_id(dev_reg, entry)
+    if (
+        not area_id
+        and intent_obj.device_id
+        and (device := dev_reg.async_get(intent_obj.device_id))
+    ):
+        area_id = device.area_id
+    if area_id and (area := ar.async_get(hass).async_get_area(area_id)):
+        return area.name
+    return None
+
+
+async def _get_text(intent_obj: Intent, key: str, **slots: Any) -> str:
+    """Return a text from the responses in the custom sentences file."""
+    hass = intent_obj.hass
+    for language in dict.fromkeys((intent_obj.language, FALLBACK_LANGUAGE)):
+        # A message must still be sent if a text is missing or has a mistake in it
+        try:
+            agent = async_get_agent(hass)
+            intents = await agent.async_get_or_load_intents(language)
+            text = intents.intent_responses[intent.INTENT_BROADCAST][key]
+            text = template.Template(text, hass).async_render(
+                {"slots": slots}, parse_result=False
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning(
+                "No usable %s response for language %s", key, language, exc_info=True
+            )
+        else:
+            return " ".join(text.split())
+    return ""
+
+
+def _get_font_size(text: str) -> str:
+    """Return the size for the info view, by the same rule as for AI responses.
+
+    It starts at 6vw, as the heading and the empty line do not fit at a larger size.
+    """
+    word_count = len(text.split())
+    return ["6vw", "6vw", "6vw", "4vw"][min(word_count // 6, 3)]
+
+
+async def _get_view_data(intent_obj: Intent, message: str) -> dict[str, Any]:
     """Return what the info view shows for a message."""
-    word_count = len(message.split())
+    text = await _get_text(
+        intent_obj,
+        "broadcast_view",
+        message=message,
+        source_area=_get_source_area(intent_obj),
+    )
+    text = text or message
     return {
-        "title": "Announcement",
-        "message": message,
-        "message_font_size": ["10vw", "8vw", "6vw", "4vw"][min(word_count // 6, 3)],
+        "title": await _get_text(intent_obj, "broadcast_title"),
+        "message": text,
+        "message_font_size": _get_font_size(text),
     }
 
 
-def _show_message(hass: HomeAssistant, device_id: str, message: str) -> None:
+def _show_message(
+    hass: HomeAssistant, device_id: str, message: str, view_data: dict[str, Any]
+) -> None:
     """Show a message on a satellite, which can then also repeat it."""
     # Get the VA sensor entity from the assist satellite device id
     sensor_entity_id = get_entity_id_from_conversation_device_id(hass, device_id)
@@ -92,7 +154,7 @@ def _show_message(hass: HomeAssistant, device_id: str, message: str) -> None:
         VAEvent(VAEventType.STATUS_ITEM_CHANGE, {"last_response": message}),
     )
     if nm := NavigationManager.get(hass, entry):
-        nm.navigate_to_view(view="info", view_data=_get_view_data(message))
+        nm.navigate_to_view(view="info", view_data=dict(view_data))
     else:
         _LOGGER.error(
             "Failed to get navigation manager for %s with entry id: %s",
@@ -105,13 +167,14 @@ async def _send_message(
     hass: HomeAssistant,
     entities: dict[str, er.RegistryEntry],
     message: str,
+    view_data: dict[str, Any],
     context: Context,
     recording: str | None = None,
 ) -> None:
     """Show a message on satellites and play it, spoken by TTS if not recorded."""
     # Do for all but the requesting device as that is handled differently.
     for entity in entities.values():
-        _show_message(hass, entity.device_id, message)
+        _show_message(hass, entity.device_id, message, view_data)
 
     # Call the announce service on all relevant assist satellite entities
     data = {"message": message}
@@ -237,11 +300,14 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
 
         speech_text = (intent_obj.slots.get("message", {}).get("value") or "").strip()
         if not speech_text:
-            return self._ask_for_message(intent_obj, entities, area_name)
+            return await self._ask_for_message(intent_obj, entities, area_name)
 
         # Not capitalize(), which would lower the case of names
         speech_text = speech_text[:1].upper() + speech_text[1:]
-        await _send_message(hass, entities, speech_text, intent_obj.context)
+        view_data = await _get_view_data(intent_obj, speech_text)
+        await _send_message(
+            hass, entities, speech_text, view_data, intent_obj.context
+        )
 
         # Generate the response for the intent
         response = self.create_override_handler_response(intent_obj)
@@ -262,11 +328,12 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
             }
         )
 
-        response.async_set_view_data(_get_view_data(speech_text))
+        # Shows the same as the other satellites, instead of the spoken response
+        response.async_set_view_data(view_data | {"keep_message": True})
 
         return response
 
-    def _ask_for_message(
+    async def _ask_for_message(
         self,
         intent_obj: Intent,
         entities: dict[str, er.RegistryEntry],
@@ -292,18 +359,34 @@ class VABroadcastIntentHandler(IntentOverrideHandler):
         async def send(message: str, recording: str | None) -> str:
             """Send the message. Returns what to say afterwards."""
             message = message[:1].upper() + message[1:]
+            view_data = await _get_view_data(intent_obj, message)
             if device_id and get_entity_id_from_conversation_device_id(hass, device_id):
-                _show_message(hass, device_id, message)
-            await _send_message(hass, entities, message, intent_obj.context, recording)
-            where = f"to the {area_name}" if area_name else "to all areas"
-            return f"I have sent your message {where}."
+                _show_message(hass, device_id, message, view_data)
+            await _send_message(
+                hass, entities, message, view_data, intent_obj.context, recording
+            )
+            return await _get_text(intent_obj, "broadcast_sent", area=area_name)
 
-        manager.start(satellite_id, send)
+        cancel_words = await _get_text(intent_obj, "broadcast_cancel_words")
+        texts = BroadcastTexts(
+            question=await _get_text(intent_obj, "broadcast_question"),
+            cancelled=await _get_text(intent_obj, "broadcast_cancelled"),
+            nothing_heard=await _get_text(intent_obj, "broadcast_nothing_heard"),
+            failed=await _get_text(intent_obj, "broadcast_failed"),
+            cancel_words=frozenset(
+                word.strip().lower() for word in cancel_words.split(",") if word.strip()
+            ),
+        )
+        manager.start(satellite_id, send, texts)
 
         response.async_set_speech_slots({"asking": True})
         if intent_obj.platform != CONVERSATION_PLATFORM:
             response.async_set_speech(AGENT_NOTE)
         response.async_set_view_data(
-            {"title": "Broadcast", "message": QUESTION, "message_font_size": "8vw"}
+            {
+                "title": await _get_text(intent_obj, "broadcast_question_title"),
+                "message": texts.question,
+                "message_font_size": "8vw",
+            }
         )
         return response

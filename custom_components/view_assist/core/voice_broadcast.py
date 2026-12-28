@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterable, Awaitable, Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 import io
 import logging
 import secrets
@@ -39,12 +40,6 @@ from ..typed import VAConfigEntry  # noqa: TID252
 
 _LOGGER = logging.getLogger(__name__)
 
-QUESTION = "What's the message?"
-CANCELLED = "Okay, broadcast cancelled."
-NOTHING_HEARD = "I didn't hear a message, so nothing was sent."
-FAILED = "Sorry, the broadcast failed."
-CANCEL_WORDS = {"cancel", "cancel that", "never mind", "nevermind", "stop"}
-
 DATA_RECORDINGS = "broadcast_recordings"
 DATA_VIEW = "broadcast_view"
 RECORDING_PATH = "/api/view_assist/broadcast/"
@@ -70,6 +65,17 @@ MAX_PEAK = 30000
 # Plays the message on the other satellites. Gets the text and the recording's address,
 # if there is one. Returns what to say when it is done.
 type SendMessage = Callable[[str, str | None], Awaitable[str]]
+
+
+@dataclass(frozen=True)
+class BroadcastTexts:
+    """What is said while asking for a message, from the custom sentences file."""
+
+    question: str
+    cancelled: str
+    nothing_heard: str
+    failed: str
+    cancel_words: frozenset[str]
 
 
 def make_recording(audio: bytes) -> bytes | None:
@@ -213,12 +219,16 @@ class VoiceBroadcastManager:
         )
 
     @callback
-    def start(self, satellite_id: str, send: SendMessage) -> None:
+    def start(
+        self, satellite_id: str, send: SendMessage, texts: BroadcastTexts
+    ) -> None:
         """Ask for a message, then send it. Replaces a question that is still open."""
         if task := self._tasks.get(satellite_id):
             task.cancel()
         task = self.config.async_create_background_task(
-            self.hass, self._run(satellite_id, send), f"{DOMAIN} voice broadcast"
+            self.hass,
+            self._run(satellite_id, send, texts),
+            f"{DOMAIN} voice broadcast",
         )
         self._tasks[satellite_id] = task
 
@@ -229,29 +239,33 @@ class VoiceBroadcastManager:
 
         task.add_done_callback(_done)
 
-    async def _run(self, satellite_id: str, send: SendMessage) -> None:
+    async def _run(
+        self, satellite_id: str, send: SendMessage, texts: BroadcastTexts
+    ) -> None:
         """Ask for the message, send it and say how it went."""
         try:
             await self._wait_until_idle(satellite_id)
-            result = await self._ask_and_send(satellite_id, send)
+            result = await self._ask_and_send(satellite_id, send, texts)
         # The user must hear that the message was not sent, whatever went wrong
         except Exception:
             _LOGGER.exception("Broadcast from %s failed", satellite_id)
-            result = FAILED
+            result = texts.failed
         await self._say(satellite_id, result)
 
-    async def _ask_and_send(self, satellite_id: str, send: SendMessage) -> str:
+    async def _ask_and_send(
+        self, satellite_id: str, send: SendMessage, texts: BroadcastTexts
+    ) -> str:
         """Ask for the message and send it. Returns what to say."""
         component = self.hass.data["entity_components"][ASSIST_SATELLITE_DOMAIN]
         if (entity := component.get_entity(satellite_id)) is None:
             raise HomeAssistantError(f"{satellite_id} is not available")
 
         with record_answer(entity) as audio:
-            message = await self._ask(satellite_id)
+            message = await self._ask(satellite_id, texts.question)
         if not message:
-            return NOTHING_HEARD
-        if message.lower().strip(" .,!?") in CANCEL_WORDS:
-            return CANCELLED
+            return texts.nothing_heard
+        if message.lower().strip(" .,!?") in texts.cancel_words:
+            return texts.cancelled
 
         recording = await self.hass.async_add_executor_job(make_recording, bytes(audio))
         audio.clear()
@@ -280,7 +294,7 @@ class VoiceBroadcastManager:
             ) and state.state != STATE_IDLE:
                 await asyncio.sleep(0.1)
 
-    async def _ask(self, satellite_id: str) -> str | None:
+    async def _ask(self, satellite_id: str, question: str) -> str | None:
         """Ask for the message. Returns None if there was no answer."""
         try:
             async with asyncio.timeout(ANSWER_TIMEOUT):
@@ -289,7 +303,7 @@ class VoiceBroadcastManager:
                     "ask_question",
                     {
                         ATTR_ENTITY_ID: satellite_id,
-                        "question": QUESTION,
+                        "question": question,
                         "preannounce": False,
                     },
                     blocking=True,
