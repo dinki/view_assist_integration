@@ -28,6 +28,7 @@ from .services import Services
 from .templates import TemplatesManager
 from .timers import TimerManager
 from .translator import Translator
+from .voice_broadcast import VoiceBroadcastManager
 from .websocket import WebsocketManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ LOAD_MODULES = [
     LLMManager,
     ConversationMonitor,
     CalendarDialogManager,
+    VoiceBroadcastManager,
 ]
 
 
