@@ -59,7 +59,6 @@
           "main_config": "Core Device Configuration",
           "dashboard_options": "Dashboard Options",
           "default_options": "Default Options",
-          "menu": "Menu",
           "developer_options": "Developer Options"
         }
       },
@@ -123,21 +122,53 @@
             }
           },
           "menu_status_settings": {
-            "name": "Menu & Status Icons",
-            "description": "Options for the menu and status icons",
+            "name": "Status Icons",
+            "description": "Options for the status icons",
             "data": {
               "status_icons_size": "Status icon size",
-              "status_icons": "Launch icons",
+              "status_icons": "Launch icons"
+            },
+            "data_description": {
+              "status_icons_size": "Size of the icons in the status icon display",
+              "status_icons": "Advanced option! List of custom launch icons to set on start up. Do not change this if you do not know what you are doing"
+            }
+          },
+          "legacy_menu": {
+            "name": "Legacy Menu",
+            "description": "Options for the menu used by the legacy views",
+            "data": {
               "menu_config": "Menu configuration",
               "menu_items": "Menu items",
               "menu_timeout": "Menu timeout"
             },
             "data_description": {
-              "status_icons_size": "Size of the icons in the status icon display",
-              "status_icons": "Advanced option! List of custom launch icons to set on start up. Do not change this if you do not know what you are doing",
               "menu_config": "Configure the menu behavior",
               "menu_items": "List of items to show in the menu when activated",
               "menu_timeout": "Time in seconds before menu automatically closes (0 to disable timeout)"
+            }
+          },
+          "card_menu": {
+            "name": "View Assist Card Menu",
+            "description": "The menu is only supported by the View Assist card and will not work with the legacy views.",
+            "data": {
+              "menu_include_master": "Include master config menu items",
+              "menu": "Menu items"
+            },
+            "data_description": {
+              "menu_include_master": "Show the master config menu items first, followed by the items added here",
+              "menu": "Add items to the menu, each with a name, icon and action"
+            }
+          },
+          "view_parameter_settings": {
+            "name": "View Parameters",
+            "description": "Parameters to pass to the views",
+            "data": {
+              "view_parameters_include_master": "Include master config parameters",
+              "view_parameters": "Parameters"
+            },
+            "data_description": {
+              "view_parameters_include_master": "Use the master config parameters as well as the ones added here. Where a name is in both, the value here is used",
+              "view_parameters": "Add parameters, each with a name and a text, entity, list or key/value value. Predefined parameters in the master config can be edited but not deleted. Enter key/value pairs as YAML, one per line, such as room: kitchen"
             }
           },
           "display_settings": {
@@ -260,18 +291,6 @@
             }
           }
         }
-      },
-      "menu": {
-        "title": "{name} Menu",
-        "data": {
-          "menu_include_master": "Include master config menu items",
-          "menu": "Menu items"
-        },
-        "data_description": {
-          "menu_include_master": "Show the master config menu items first, followed by the items added here",
-          "menu": "Add items to the menu, each with a name, icon and action"
-        },
-        "description": "The menu is only supported by the View Assist card and will not work with the legacy views."
       },
       "developer_options": {
         "title": "{name} Developer Options",

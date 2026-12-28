@@ -69,6 +69,18 @@ JSMODULES = [
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
 
+# Always available to the views; editable in the master config but not removable
+PREDEFINED_VIEW_PARAMETERS = [
+    {"name": "Sports Teams", "value": ["AFC Halifax Town", "New Orleans Saints"]},
+    {
+        "name": "News Feeds",
+        "value": [
+            "http://feeds.bbci.co.uk/news/world/rss.xml",
+            "https://moxie.foxnews.com/google-publisher/latest.xml",
+        ],
+    },
+]
+
 LIST_VIEW_FONT_SIZE = "4vw"
 
 
@@ -161,6 +173,11 @@ CONF_IMMICH_ALBUM_NAME = "immich_album_name"
 
 CONF_DISPLAY_SETTINGS = "display_settings"
 CONF_MENU_STATUS_SETTINGS = "menu_status_settings"
+CONF_LEGACY_MENU = "legacy_menu"
+CONF_CARD_MENU = "card_menu"
+CONF_VIEW_PARAMETER_SETTINGS = "view_parameter_settings"
+CONF_VIEW_PARAMETERS = "view_parameters"
+CONF_VIEW_PARAMETERS_INCLUDE_MASTER = "view_parameters_include_master"
 CONF_ASSIST_PROMPT = "assist_prompt"
 CONF_STATUS_ICON_SIZE = "status_icons_size"
 CONF_FONT_STYLE = "font_style"
@@ -216,7 +233,6 @@ CONF_ROTATE_BACKGROUND_SOURCE = "rotate_background_source"
 
 # Clock view styles, selectable per satellite (values match clock.yaml)
 VA_CLOCK_STYLES = ["standard", "alternate"]
-
 
 DEFAULT_VALUES = {
     # Dashboard options

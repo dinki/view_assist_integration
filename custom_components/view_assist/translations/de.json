@@ -117,17 +117,62 @@
               "rotate_background_interval": "Intervall in Minuten für die Hintergrundrotation"
             }
           },
+          "menu_status_settings": {
+            "name": "Statussymbole",
+            "description": "Optionen für die Statussymbole",
+            "data": {
+              "status_icons_size": "Größe der Statussymbole",
+              "status_icons": "Start-Symbole"
+            },
+            "data_description": {
+              "status_icons_size": "Größe der Symbole in der Statussymbolanzeige",
+              "status_icons": "Erweiterte Option! Liste benutzerdefinierter Start-Symbole, die beim Start festgelegt werden. Ändern Sie dies nicht, wenn Sie nicht wissen, was Sie tun"
+            }
+          },
+          "legacy_menu": {
+            "name": "Legacy-Menü",
+            "description": "Optionen für das Menü der Legacy-Ansichten",
+            "data": {
+              "menu_config": "Menükonfiguration",
+              "menu_items": "Menüeinträge",
+              "menu_timeout": "Menü-Timeout"
+            },
+            "data_description": {
+              "menu_config": "Menüverhalten konfigurieren",
+              "menu_items": "Liste der Einträge, die im aktivierten Menü angezeigt werden",
+              "menu_timeout": "Zeit in Sekunden, bevor das Menü automatisch geschlossen wird (0 zum Deaktivieren)"
+            }
+          },
+          "card_menu": {
+            "name": "View Assist Card-Menü",
+            "description": "Dieses Menü wird nur von der View Assist Card unterstützt und funktioniert nicht mit den Legacy-Ansichten.",
+            "data": {
+              "menu_include_master": "Menüeinträge der Master-Konfiguration einbeziehen",
+              "menu": "Menüeinträge"
+            },
+            "data_description": {
+              "menu_include_master": "Zuerst die Menüeinträge der Master-Konfiguration anzeigen, gefolgt von den hier hinzugefügten Einträgen",
+              "menu": "Einträge zum Menü hinzufügen, jeweils mit Name, Symbol und Aktion"
+            }
+          },
+          "view_parameter_settings": {
+            "name": "Ansichtsparameter",
+            "description": "Parameter, die an die Ansichten übergeben werden",
+            "data": {
+              "view_parameters_include_master": "Parameter der Master-Konfiguration einbeziehen",
+              "view_parameters": "Parameter"
+            },
+            "data_description": {
+              "view_parameters_include_master": "Die Parameter der Master-Konfiguration zusätzlich zu den hier hinzugefügten verwenden. Ist ein Name in beiden vorhanden, gilt der Wert hier",
+              "view_parameters": "Parameter hinzufügen, jeweils mit Name und einem Text, einer Entität, einer Liste oder Schlüssel/Wert-Paaren als Wert. Vordefinierte Parameter in der Master-Konfiguration können bearbeitet, aber nicht gelöscht werden. Schlüssel/Wert-Paare als YAML eingeben, eines pro Zeile, z. B. room: kitchen"
+            }
+          },
           "display_settings": {
             "name": "Anzeigeeinstellungen",
             "description": "Optionen für das Anzeigegerät",
             "data": {
               "assist_prompt": "Assist-Eingabeaufforderung",
               "font_style": "Schriftstil",
-              "status_icons_size": "Größe der Statussymbole",
-              "status_icons": "Start-Symbole",
-              "menu_config": "Menükonfiguration",
-              "menu_items": "Menüeinträge",
-              "menu_timeout": "Menü-Timeout",
               "time_format": "Zeitformat",
               "screen_mode": "Kopfzeile und Seitenleiste ein-/ausblenden",
               "cycle_views": "Ansichten durchlaufen"
@@ -135,11 +180,6 @@
             "data_description": {
               "assist_prompt": "Der Assist-Benachrichtigungsstil für Weckworterkennung und Intent-Verarbeitung",
               "font_style": "Die Standardschriftart für dieses Satellitengerät. Der Schriftname muss exakt übereinstimmen und verfügbar sein",
-              "status_icons_size": "Größe der Symbole in der Statussymbolanzeige",
-              "status_icons": "Erweiterte Option! Liste benutzerdefinierter Start-Symbole, die beim Start festgelegt werden. Ändern Sie dies nicht, wenn Sie nicht wissen, was Sie tun",
-              "menu_config": "Menüverhalten konfigurieren",
-              "menu_items": "Liste der Einträge, die im aktivierten Menü angezeigt werden",
-              "menu_timeout": "Zeit in Sekunden, bevor das Menü automatisch geschlossen wird (0 zum Deaktivieren)",
               "time_format": "Legt das Zeitformat der Uhranzeige fest",
               "screen_mode": "Kopfzeile und Seitenleiste anzeigen oder ausblenden",
               "cycle_views": "Liste der Einträge, die im Zyklusmodus angezeigt werden"

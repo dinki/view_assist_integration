@@ -117,17 +117,62 @@
               "rotate_background_interval": "Interval u minutima za rotiranje pozadine"
             }
           },
+          "menu_status_settings": {
+            "name": "Ikone statusa",
+            "description": "Opcije za ikone statusa",
+            "data": {
+              "status_icons_size": "Veličina ikone statusa",
+              "status_icons": "Ikone za pokretanje"
+            },
+            "data_description": {
+              "status_icons_size": "Veličina ikona u prikazu ikona statusa",
+              "status_icons": "Napredna opcija! Lista prilagođenih ikona za pokretanje koja se podešava pri pokretanju. Ne menjajte ako niste sigurni šta radite"
+            }
+          },
+          "legacy_menu": {
+            "name": "Stari meni",
+            "description": "Opcije za meni koji koriste stari prikazi",
+            "data": {
+              "menu_config": "Konfiguracija menija",
+              "menu_items": "Stavke menija",
+              "menu_timeout": "Tajmaut menija"
+            },
+            "data_description": {
+              "menu_config": "Konfigurišite ponašanje menija",
+              "menu_items": "Lista stavki koje će se prikazati u meniju kada je aktiviran",
+              "menu_timeout": "Vreme u sekundama pre automatskog zatvaranja menija (0 za onemogućavanje)"
+            }
+          },
+          "card_menu": {
+            "name": "Meni View Assist kartice",
+            "description": "Ovaj meni podržava samo View Assist kartica i ne radi sa starim prikazima.",
+            "data": {
+              "menu_include_master": "Uključi stavke menija iz glavne konfiguracije",
+              "menu": "Stavke menija"
+            },
+            "data_description": {
+              "menu_include_master": "Prvo prikaži stavke menija iz glavne konfiguracije, a zatim stavke dodate ovde",
+              "menu": "Dodajte stavke u meni, svaku sa nazivom, ikonom i radnjom"
+            }
+          },
+          "view_parameter_settings": {
+            "name": "Parametri prikaza",
+            "description": "Parametri koji se prosleđuju prikazima",
+            "data": {
+              "view_parameters_include_master": "Uključi parametre iz glavne konfiguracije",
+              "view_parameters": "Parametri"
+            },
+            "data_description": {
+              "view_parameters_include_master": "Koristi parametre iz glavne konfiguracije uz one dodate ovde. Ako naziv postoji na oba mesta, koristi se vrednost odavde",
+              "view_parameters": "Dodajte parametre, svaki sa nazivom i vrednošću koja je tekst, entitet, lista ili parovi ključ/vrednost. Unapred definisani parametri u glavnoj konfiguraciji mogu se menjati, ali ne i brisati. Parove unesite kao YAML, jedan po redu, npr. room: kitchen"
+            }
+          },
           "display_settings": {
             "name": "Podešavanja prikaza",
             "description": "Opcije za uređaj za prikaz",
             "data": {
               "assist_prompt": "Assist upit",
               "font_style": "Stil fonta",
-              "status_icons_size": "Veličina ikone statusa",
-              "status_icons": "Ikone za pokretanje",
-              "menu_config": "Konfiguracija menija",
-              "menu_items": "Stavke menija",
-              "menu_timeout": "Tajmaut menija",
               "time_format": "Format vremena",
               "screen_mode": "Prikaži/sakrij zaglavlje i bočni meni",
               "cycle_views": "Ciklični prikazi"
@@ -135,11 +180,6 @@
             "data_description": {
               "assist_prompt": "Stil Assist obaveštenja za detekciju reči za buđenje i obradu intenta",
               "font_style": "Podrazumevani font za ovaj satelitski uređaj. Naziv fonta mora tačno da se poklapa i da bude dostupan",
-              "status_icons_size": "Veličina ikona u prikazu ikona statusa",
-              "status_icons": "Napredna opcija! Lista prilagođenih ikona za pokretanje koja se podešava pri pokretanju. Ne menjajte ako niste sigurni šta radite",
-              "menu_config": "Konfigurišite ponašanje menija",
-              "menu_items": "Lista stavki koje će se prikazati u meniju kada je aktiviran",
-              "menu_timeout": "Vreme u sekundama pre automatskog zatvaranja menija (0 za onemogućavanje)",
               "time_format": "Postavlja format prikaza vremena",
               "screen_mode": "Prikaži ili sakrij zaglavlje i bočni meni",
               "cycle_views": "Lista stavki koje će se prikazivati u ciklus režimu"
