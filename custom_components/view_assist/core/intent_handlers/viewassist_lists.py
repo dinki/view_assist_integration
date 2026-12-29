@@ -13,6 +13,7 @@ from homeassistant.components.todo import (
 )
 from homeassistant.components.todo.const import TodoItemStatus
 from homeassistant.components.todo.intent import INTENT_LIST_ADD_ITEM
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import intent
 from homeassistant.helpers.intent import Intent, IntentResponse
 
@@ -27,6 +28,13 @@ from . import IntentOverrideHandler, VAIntentResponseErrorCode
 _LOGGER = logging.getLogger(__name__)
 
 LIST_SUBSET_ITEM_COUNT = 5
+
+
+def get_list_name(hass: HomeAssistant, target_list: TodoListEntity) -> str:
+    """Return the name shown in Home Assistant, including a rename by the user."""
+    if state := hass.states.get(target_list.entity_id):
+        return state.name
+    return target_list.name
 
 
 class VAListAddItemIntentHandler(IntentOverrideHandler):
@@ -83,14 +91,14 @@ class VAListAddItemIntentHandler(IntentOverrideHandler):
         # Return a response indicating the item was added
         response.async_set_speech_slots(
             {
-                "name": target_list.name,
+                "name": get_list_name(hass, target_list),
                 "item": item,
             }
         )
 
         response.async_set_view_data(
             {
-                "title": target_list.name,
+                "title": get_list_name(hass, target_list),
                 "message_font_size": LIST_VIEW_FONT_SIZE,
                 "list": target_list.entity_id,
             },
@@ -170,7 +178,7 @@ class VAListCheckItemIntentHandler(IntentOverrideHandler):
 
         response.async_set_speech_slots(
             {
-                "name": target_list.name,
+                "name": get_list_name(hass, target_list),
                 "item": item,
                 "status": status,
             }
@@ -272,7 +280,7 @@ class VAShowListIntentHandler(IntentOverrideHandler):
 
         response.async_set_speech_slots(
             {
-                "name": target_list.name,
+                "name": get_list_name(hass, target_list),
                 "count": len(items),
                 "item_names": items if all_list else items[:LIST_SUBSET_ITEM_COUNT],
             }
@@ -280,7 +288,7 @@ class VAShowListIntentHandler(IntentOverrideHandler):
 
         response.async_set_view_data(
             {
-                "title": target_list.name,
+                "title": get_list_name(hass, target_list),
                 "message_font_size": LIST_VIEW_FONT_SIZE,
                 "list": target_list.entity_id,
             },
@@ -372,14 +380,14 @@ class VAReadRestListIntentHandler(IntentOverrideHandler):
 
         response.async_set_speech_slots(
             {
-                "name": target_list.name,
+                "name": get_list_name(hass, target_list),
                 "item_names": items,
             }
         )
 
         response.async_set_view_data(
             {
-                "title": target_list.name,
+                "title": get_list_name(hass, target_list),
                 "message_font_size": LIST_VIEW_FONT_SIZE,
                 "list": target_list.entity_id,
             },
