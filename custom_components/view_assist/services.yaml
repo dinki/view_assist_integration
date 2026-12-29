@@ -200,6 +200,47 @@ cancel_sound_alarm:
           integration: view_assist
           domain:
             - sensor
+simulate_voice_command:
+  name: "Simulate voice command"
+  description: "Run a command as if it was said to one or more View Assist satellites. Choose entities or a device group, not both."
+  fields:
+    entity_id:
+      name: "Entities"
+      description: "The View Assist entities to run the command on"
+      required: false
+      selector:
+        entity:
+          multiple: true
+          integration: view_assist
+          domain:
+            - sensor
+    device_group:
+      name: "Device group"
+      description: "Run the command on a group of devices instead of chosen entities"
+      required: false
+      selector:
+        select:
+          options:
+            - label: "All devices"
+              value: "all"
+            - label: "Devices with a display"
+              value: "display"
+            - label: "Audio only devices"
+              value: "audio_only"
+    command:
+      name: "Command"
+      description: "What you would say, without the wake word"
+      example: "show the front camera"
+      required: true
+      selector:
+        text:
+    silent:
+      name: "Silent"
+      description: "Do not speak the reply"
+      required: false
+      default: false
+      selector:
+        boolean:
 broadcast_event:
   name: "Broadcast Event"
   description: "Send a custom event"
