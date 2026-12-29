@@ -22,6 +22,7 @@ from .calendar import CalendarDialogManager
 from .conversation_monitor import ConversationMonitor
 from .http import HTTPManager
 from .intents import IntentsManager
+from .intercom import IntercomManager
 from .javascript import JSModuleRegistration
 from .llm import LLMManager
 from .services import Services
@@ -47,6 +48,7 @@ LOAD_MODULES = [
     LLMManager,
     ConversationMonitor,
     CalendarDialogManager,
+    IntercomManager,
     VoiceBroadcastManager,
 ]
 
