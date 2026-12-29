@@ -44,7 +44,6 @@ class VASatelliteCallIntentHandler(IntentOverrideHandler):
     async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
         """Start a drop in once the satellite has finished answering."""
         response = self.create_override_handler_response(intent_obj)
-        await intercom.async_use_edits(intent_obj.hass)
         try:
             area = intercom.async_voice_start(
                 intent_obj.hass,

@@ -1,22 +1,24 @@
 language: "en"
 expansion_rules:
-  drop_in: "(drop in|drop-in|drop into|dropping|dropping in)"
-  drop_in_call: "(call|drop in|drop-in|intercom)"
+  satellite_call: "(drop in|drop-in|drop into|dropping|dropping in)"
+  satellite_call_name: "(call|drop in|drop-in|intercom)"
 
 intents:
   ViewAssistSatelliteCall:
     data:
       - sentences:
-          - "<drop_in> [on|to|in|with|at] [<the>] {area}"
+          - "<satellite_call> [on|to|in|with|at] [<the>] {area}"
           - "(start|open) [a|an|the] (drop in|drop-in|intercom|call) (on|to|in|with) [<the>] {area}"
           - "(call|intercom) [<the>] {area}"
           - "(talk|connect) to [<the>] {area}"
+  # Also what is listened for during a call, in the language of the satellite.
+  # For another language, translate these sentences. The code has no fixed words.
   ViewAssistHangUp:
     data:
       - sentences:
           - "hang up [the] [phone|call|intercom]"
-          - "(end|stop|close) [the] <drop_in_call>"
-          - "disconnect [the] [<drop_in_call>]"
+          - "(end|stop|close) [the] <satellite_call_name>"
+          - "disconnect [the] [<satellite_call_name>]"
 responses:
   intents:
     ViewAssistSatelliteCall:
@@ -49,18 +51,18 @@ responses:
         {% endif %}
 
       # Spoken in the other room before its microphone opens
-      drop_in_notice: "{{ slots.area }} is calling. Connecting now."
+      satellite_call_notice: "{{ slots.area }} is calling. Connecting now."
       # Spoken on a satellite without a screen when the call starts
-      drop_in_connected: "Connected to {{ slots.area }}."
+      satellite_call_connected: "Connected to {{ slots.area }}."
       # Spoken to the caller if the call cannot start after all
-      drop_in_failed: "Sorry, I could not connect to the {{ slots.area }}."
+      satellite_call_failed: "Sorry, I could not connect to the {{ slots.area }}."
 
       # Shown on the call screen, above the name of the other room. Not spoken.
-      drop_in_incoming_title: "Call from"
-      drop_in_calling_title: "Calling"
-      drop_in_connected_title: "Connected to"
+      satellite_call_incoming_title: "Call from"
+      satellite_call_calling_title: "Calling"
+      satellite_call_connected_title: "Connected to"
       # The red button
-      drop_in_button: "Hang up"
+      satellite_call_button: "Hang up"
     ViewAssistHangUp:
       default: >
         {% if slots.error is defined and slots.error %}

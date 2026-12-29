@@ -28,14 +28,13 @@ from collections.abc import AsyncIterable, Callable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from html import escape
-import importlib
 import logging
 import re
 import secrets
 import struct
-import sys
 import time
 from typing import Any
+import unicodedata
 from urllib.parse import quote
 
 from aiohttp import web
@@ -323,12 +322,27 @@ def noise_level(leg: Leg) -> float:
     return levels[len(levels) // 5] if levels else 0.0
 
 
+def split_words(text: str) -> list[str]:
+    """Return the words of a text in any script, without punctuation."""
+    # An accent or vowel sign is not a letter, but it is part of a word in many scripts
+    kept = "".join(
+        char
+        if char.isalnum()
+        or char in "'\u200c\u200d"
+        or unicodedata.category(char).startswith("M")
+        else " "
+        for char in text.casefold().replace("’", "'")
+    )
+    return [word for part in kept.split() if (word := part.strip("'"))]
+
+
 def after_wake_word(text: str, wake_words: list[str]) -> list[str]:
     """Return what follows a wake word in a text. Loose matching can give several."""
     found = []
 
     def split(value: str) -> list[str]:
-        words = re.findall(r"[^\W_]+", value.casefold())
+        # Split "don't" too, or it could be taken for the end of a misheard wake word
+        words = " ".join(split_words(value)).replace("'", " '").split()
         return ["okay" if word == "ok" else word for word in words]
 
     words = split(text)
@@ -345,16 +359,16 @@ def after_wake_word(text: str, wake_words: list[str]) -> list[str]:
                     and SequenceMatcher(None, wanted, heard).ratio()
                     >= WAKE_WORD_LIKENESS
                 ):
-                    found.append(" ".join(words[start + size :]))
+                    found.append(" ".join(words[start + size :]).replace(" '", "'"))
     return found
 
 
 def possible_commands(text: str, wake_words: list[str]) -> list[str]:
     """Return the parts of a phrase that could be a command: its end, or all of it."""
-    sentences = [part.strip() for part in re.split(r"[.!?。！？]+", text) if part.strip()]
+    sentences = [part.strip() for part in re.split(r"[.!?。！？।؟]+", text) if part.strip()]
     if not sentences:
         return []
-    found = [" ".join(re.findall(r"[^\W_]+(?:['’][^\W_]+)*", sentences[-1].casefold()))]
+    found = [" ".join(split_words(sentences[-1]))]
     return list(dict.fromkeys(found + after_wake_word(text, wake_words)))
 
 
@@ -742,7 +756,7 @@ class IntercomCall:
     async def _open_voice_pe(self, leg: Leg) -> None:
         """Say who is connected, after which the Voice PE opens its microphone."""
         announcement = await leg.entity._resolve_announcement_media_id(  # noqa: SLF001
-            await get_text(self.hass, leg, "drop_in_connected", leg.peer.name),
+            await get_text(self.hass, leg, "satellite_call_connected", leg.peer.name),
             None,
             preannounce_media_id=None,
         )
@@ -1364,12 +1378,12 @@ async def async_start_call(hass: HomeAssistant, data: dict[str, Any]) -> dict[st
     call = IntercomCall(hass, source, target, data)
     hass.data[DOMAIN][DATA_CALL] = call
     try:
-        notice = await get_text(hass, target, "drop_in_notice", source.name)
-        incoming = await get_text(hass, target, "drop_in_incoming_title")
-        target_button = await get_text(hass, target, "drop_in_button")
-        calling = await get_text(hass, source, "drop_in_calling_title")
-        connected = await get_text(hass, source, "drop_in_connected_title")
-        source_button = await get_text(hass, source, "drop_in_button")
+        notice = await get_text(hass, target, "satellite_call_notice", source.name)
+        incoming = await get_text(hass, target, "satellite_call_incoming_title")
+        target_button = await get_text(hass, target, "satellite_call_button")
+        calling = await get_text(hass, source, "satellite_call_calling_title")
+        connected = await get_text(hass, source, "satellite_call_connected_title")
+        source_button = await get_text(hass, source, "satellite_call_button")
         for leg in call.legs:
             await _screen(hass, leg, True)
         _show(call, target, incoming, target_button)
@@ -1499,7 +1513,7 @@ def async_voice_start(hass: HomeAssistant, source: str | None, area_name: str) -
                 await hass.services.async_call(
                     "assist_satellite",
                     "announce",
-                    {"message": await get_text(hass, caller, "drop_in_failed", area)},
+                    {"message": await get_text(hass, caller, "satellite_call_failed", area)},
                     target={"entity_id": source},
                 )
         finally:
@@ -1533,13 +1547,6 @@ def async_voice_stop(hass: HomeAssistant, source: str | None) -> bool:
         return True
     ended, ids = data.get(DATA_ENDED, (-HANG_UP_SECONDS, set()))
     return source in ids and time.monotonic() - ended < HANG_UP_SECONDS
-
-
-async def async_use_edits(hass: HomeAssistant) -> None:
-    """Prototype only: use edits to this file without a restart."""
-    data = hass.data[DOMAIN]
-    if not data.get(DATA_CALL) and not data.get(DATA_WAITING):
-        await hass.async_add_executor_job(importlib.reload, sys.modules[__name__])
 
 
 class IntercomStreamView(HomeAssistantView):
@@ -1593,9 +1600,8 @@ class IntercomManager:
 
     async def _handle_start(self, call: ServiceCall) -> dict[str, Any]:
         """Start a call."""
-        await async_use_edits(self.hass)
-        return await sys.modules[__name__].async_start_call(self.hass, dict(call.data))
+        return await async_start_call(self.hass, dict(call.data))
 
     async def _handle_stop(self, call: ServiceCall) -> dict[str, Any]:
         """End the call and return its report."""
-        return await sys.modules[__name__].async_stop_call(self.hass)
+        return await async_stop_call(self.hass)
