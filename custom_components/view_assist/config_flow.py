@@ -22,6 +22,8 @@ from homeassistant.helpers.selector import (
     DeviceSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
+    MediaSelector,
+    MediaSelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -34,6 +36,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.util import slugify
 
 from .assets import AssetClass, AssetsManager
 from .assets.plugins import REQUIRED_PLUGINS, PluginManager, RepositoryManager
@@ -42,6 +45,7 @@ from .const import (
     CONF_BACKGROUND,
     CONF_BACKGROUND_MODE,
     CONF_BACKGROUND_SETTINGS,
+    CONF_CARD_MENU,
     CONF_CLOCK_STYLE,
     CONF_CYCLE_VIEWS,
     CONF_DASHBOARD,
@@ -62,6 +66,7 @@ from .const import (
     CONF_INSTALL_CUSTOM_SENTENCES,
     CONF_INTENT_DEVICE,
     CONF_KEEP_TIMER_SCREEN_ON,
+    CONF_LEGACY_MENU,
     CONF_LONG_PRESS_ACTION,
     CONF_MEDIAPLAYER_DEVICE,
     CONF_MENU,
@@ -79,6 +84,7 @@ from .const import (
     CONF_ORIENTATION_SENSOR,
     CONF_ROTATE_BACKGROUND_INTERVAL,
     CONF_ROTATE_BACKGROUND_LINKED_ENTITY,
+    CONF_ROTATE_BACKGROUND_MEDIA_FOLDER,
     CONF_ROTATE_BACKGROUND_PATH,
     CONF_SCREEN_MODE,
     CONF_SINGLE_TAP_ACTION,
@@ -89,6 +95,9 @@ from .const import (
     CONF_TRIPLE_TAP_ACTION,
     CONF_USE_ANNOUNCE,
     CONF_USE_LLM_FOR_TIMER_ENHANCEMENT,
+    CONF_VIEW_PARAMETER_SETTINGS,
+    CONF_VIEW_PARAMETERS,
+    CONF_VIEW_PARAMETERS_INCLUDE_MASTER,
     CONF_VIEW_TIMEOUT,
     CONF_VIEWS,
     CONF_WEATHER_ENTITY,
@@ -97,6 +106,7 @@ from .const import (
     DEFAULT_VALUES,
     DOMAIN,
     MIN_DASHBOARD_FOR_OVERLAYS,
+    PREDEFINED_VIEW_PARAMETERS,
     TAP_ACTION_BUILT_IN,
     TAP_ACTION_CUSTOM,
     VA_CLOCK_STYLES,
@@ -119,13 +129,11 @@ from .typed import (
 
 _LOGGER = logging.getLogger(__name__)
 
-MENU_STATUS_KEYS = (
-    CONF_STATUS_ICON_SIZE,
-    CONF_STATUS_ICONS,
-    CONF_MENU_CONFIG,
-    CONF_MENU_ITEMS,
-    CONF_MENU_TIMEOUT,
-)
+# Form sections whose options are stored in the display settings
+DISPLAY_SETTINGS_SECTIONS = {
+    CONF_MENU_STATUS_SETTINGS: (CONF_STATUS_ICON_SIZE, CONF_STATUS_ICONS),
+    CONF_LEGACY_MENU: (CONF_MENU_CONFIG, CONF_MENU_ITEMS, CONF_MENU_TIMEOUT),
+}
 
 MASTER_FORM_DESCRIPTION = "Values here will be used when no value is set on the View Assist satellite device configuration"
 DEVICE_FORM_DESCRIPTION = (
@@ -278,6 +286,9 @@ async def get_dashboard_options_schema(
         ),
         vol.Optional(CONF_BACKGROUND): str,
         vol.Optional(CONF_ROTATE_BACKGROUND_PATH): str,
+        vol.Optional(CONF_ROTATE_BACKGROUND_MEDIA_FOLDER): MediaSelector(
+            MediaSelectorConfig(accept=["directory", "image/*"])
+        ),
         vol.Optional(CONF_ROTATE_BACKGROUND_INTERVAL): int,
         vol.Optional(CONF_IMMICH_SERVER_URL): str,
         vol.Optional(CONF_IMMICH_API_KEY): TextSelector(
@@ -303,6 +314,9 @@ async def get_dashboard_options_schema(
                 custom_value=True,
             )
         ),
+    }
+
+    LEGACY_MENU = {  # noqa: N806
         vol.Optional(CONF_MENU_CONFIG): SelectSelector(
             SelectSelectorConfig(
                 translation_key="menu_config_selector",
@@ -384,11 +398,20 @@ async def get_dashboard_options_schema(
     schema[vol.Required(CONF_VIEWS)] = section(
         vol.Schema(VIEWS), options=SectionConfig(collapsed=True)
     )
+    schema[vol.Required(CONF_VIEW_PARAMETER_SETTINGS)] = section(
+        get_view_parameters_schema(is_master), options=SectionConfig(collapsed=True)
+    )
     schema[vol.Required(CONF_BACKGROUND_SETTINGS)] = section(
         vol.Schema(BACKGROUND_SETTINGS), options=SectionConfig(collapsed=True)
     )
     schema[vol.Required(CONF_MENU_STATUS_SETTINGS)] = section(
         vol.Schema(MENU_STATUS_SETTINGS), options=SectionConfig(collapsed=True)
+    )
+    schema[vol.Required(CONF_LEGACY_MENU)] = section(
+        vol.Schema(LEGACY_MENU), options=SectionConfig(collapsed=True)
+    )
+    schema[vol.Required(CONF_CARD_MENU)] = section(
+        get_menu_options_schema(is_master), options=SectionConfig(collapsed=True)
     )
     schema[vol.Required(CONF_DISPLAY_SETTINGS)] = section(
         vol.Schema(DISPLAY_SETTINGS), options=SectionConfig(collapsed=True)
@@ -526,6 +549,117 @@ MENU_ITEMS_SCHEMA = vol.Schema(
         ),
     }
 )
+
+
+CONF_VIEW_PARAMETER_NAME = "name"
+CONF_VIEW_PARAMETER_VALUE = "value"
+
+# The object selector dialog shows these keys as the choice labels
+VIEW_PARAMETER_TEXT = "Text"
+VIEW_PARAMETER_ENTITY = "Entity"
+VIEW_PARAMETER_LIST = "List"
+VIEW_PARAMETER_PAIRS = "Key/value"
+
+VIEW_PARAMETERS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_VIEW_PARAMETERS): ObjectSelector(
+            ObjectSelectorConfig(
+                multiple=True,
+                label_field=CONF_VIEW_PARAMETER_NAME,
+                fields={
+                    CONF_VIEW_PARAMETER_NAME: {
+                        "label": "Parameter name",
+                        "required": True,
+                        "selector": {"text": {}},
+                    },
+                    CONF_VIEW_PARAMETER_VALUE: {
+                        "label": "Value",
+                        "required": True,
+                        "selector": {
+                            "choose": {
+                                "choices": {
+                                    VIEW_PARAMETER_TEXT: {"selector": {"text": {}}},
+                                    VIEW_PARAMETER_ENTITY: {"selector": {"entity": {}}},
+                                    VIEW_PARAMETER_LIST: {
+                                        "selector": {"text": {"multiple": True}}
+                                    },
+                                    VIEW_PARAMETER_PAIRS: {"selector": {"object": {}}},
+                                }
+                            }
+                        },
+                    },
+                },
+            )
+        ),
+    }
+)
+
+
+def get_view_parameters_schema(is_master: bool) -> vol.Schema:
+    """Return schema for view parameters."""
+    if is_master:
+        return VIEW_PARAMETERS_SCHEMA
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_VIEW_PARAMETERS_INCLUDE_MASTER, default=False
+            ): BooleanSelector()
+        }
+    ).extend(VIEW_PARAMETERS_SCHEMA.schema)
+
+
+def restore_predefined_view_parameters(
+    parameters: list[dict[str, Any]], saved: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Return the parameters with any missing predefined ones added.
+
+    The saved value is used where there is one.
+    """
+    names = {slugify(parameter["name"]) for parameter in parameters}
+    saved_by_name = {slugify(parameter["name"]): parameter for parameter in saved}
+    missing = [
+        saved_by_name.get(name, predefined)
+        for predefined in PREDEFINED_VIEW_PARAMETERS
+        if (name := slugify(predefined["name"])) not in names
+    ]
+    return missing + parameters
+
+
+def wrap_view_parameters(
+    hass: HomeAssistant, parameters: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Return stored view parameters with the values as the choose selector needs them.
+
+    The frontend can't tell which choice a plain list or object belongs to.
+    """
+    wrapped = []
+    for parameter in parameters:
+        value = parameter[CONF_VIEW_PARAMETER_VALUE]
+        if isinstance(value, str):
+            choice = (
+                VIEW_PARAMETER_ENTITY if hass.states.get(value) else VIEW_PARAMETER_TEXT
+            )
+        elif isinstance(value, list) and all(isinstance(item, str) for item in value):
+            choice = VIEW_PARAMETER_LIST
+        else:
+            choice = VIEW_PARAMETER_PAIRS
+        wrapped.append(
+            parameter
+            | {CONF_VIEW_PARAMETER_VALUE: {"active_choice": choice, choice: value}}
+        )
+    return wrapped
+
+
+def unwrap_view_parameters(parameters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return submitted view parameters with plain values."""
+    unwrapped = []
+    for parameter in parameters:
+        value = parameter[CONF_VIEW_PARAMETER_VALUE]
+        # The selector only accepts an object value if it has an active choice
+        if isinstance(value, dict):
+            value = value[value["active_choice"]]
+        unwrapped.append(parameter | {CONF_VIEW_PARAMETER_VALUE: value})
+    return unwrapped
 
 
 def get_menu_options_schema(is_master: bool) -> vol.Schema:
@@ -799,7 +933,6 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
                     "main_config",
                     "dashboard_options",
                     "default_options",
-                    "menu",
                 ],
             )
         if self.va_type == VAType.MASTER_CONFIG:
@@ -809,7 +942,6 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
                     "integration_options",
                     "dashboard_options",
                     "default_options",
-                    "menu",
                     "developer_options",
                 ],
             )
@@ -862,6 +994,10 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
         """Handle dashboard options flow."""
         suggested = get_suggested_option_values(self.config_entry)
         display_settings = suggested.get(CONF_DISPLAY_SETTINGS, {})
+        is_master = self.config_entry.data[CONF_TYPE] == VAType.MASTER_CONFIG
+        saved_parameters = self.config_entry.options.get(CONF_VIEW_PARAMETERS, [])
+        if is_master:
+            saved_parameters = restore_predefined_view_parameters(saved_parameters, [])
         data_schema = self.add_suggested_values_to_schema(
             await get_dashboard_options_schema(self.hass, self.config_entry),
             suggested
@@ -869,28 +1005,55 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
                 CONF_VIEWS: {
                     key: suggested[key] for key in VIEW_CARDS if key in suggested
                 },
-                CONF_MENU_STATUS_SETTINGS: {
-                    key: display_settings[key]
-                    for key in MENU_STATUS_KEYS
-                    if key in display_settings
+                CONF_CARD_MENU: self.config_entry.options,
+                CONF_VIEW_PARAMETER_SETTINGS: self.config_entry.options
+                | {
+                    CONF_VIEW_PARAMETERS: wrap_view_parameters(
+                        self.hass, saved_parameters
+                    )
                 },
+            }
+            | {
+                name: {
+                    key: display_settings[key]
+                    for key in keys
+                    if key in display_settings
+                }
+                for name, keys in DISPLAY_SETTINGS_SECTIONS.items()
             },
         )
 
         if user_input is not None:
-            # View options are stored flat; the section is only for the UI
+            # These options are stored flat; the sections are only for the UI
             user_input = dict(user_input)
-            views = user_input.pop(CONF_VIEWS, {})
-            user_input |= views
-            user_input[CONF_DISPLAY_SETTINGS] = user_input.get(
-                CONF_DISPLAY_SETTINGS, {}
-            ) | user_input.pop(CONF_MENU_STATUS_SETTINGS, {})
+            for name in (CONF_VIEWS, CONF_CARD_MENU, CONF_VIEW_PARAMETER_SETTINGS):
+                user_input |= user_input.pop(name, {})
+            parameters = unwrap_view_parameters(
+                user_input.pop(CONF_VIEW_PARAMETERS, [])
+            )
+            if is_master:
+                # Unedited ones are not stored, so they follow changes to the defaults
+                parameters = [
+                    parameter
+                    for parameter in restore_predefined_view_parameters(
+                        parameters, saved_parameters
+                    )
+                    if parameter not in PREDEFINED_VIEW_PARAMETERS
+                ]
+            if parameters:
+                user_input[CONF_VIEW_PARAMETERS] = parameters
+            display_settings = dict(user_input.get(CONF_DISPLAY_SETTINGS, {}))
+            for name in DISPLAY_SETTINGS_SECTIONS:
+                display_settings |= user_input.pop(name, {})
+            user_input[CONF_DISPLAY_SETTINGS] = display_settings
             options = self.config_entry.options | user_input
-            for o in (*data_schema.schema, *VIEW_CARDS):
-                if o not in user_input and o not in (
-                    CONF_VIEWS,
-                    CONF_MENU_STATUS_SETTINGS,
-                ):
+            for o in (
+                *data_schema.schema,
+                *VIEW_CARDS,
+                CONF_MENU,
+                CONF_VIEW_PARAMETERS,
+            ):
+                if o not in user_input:
                     options.pop(o, None)
             return self.async_create_entry(data=options)
 
@@ -962,25 +1125,6 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
         # Show the form
         return self.async_show_form(
             step_id="integration_options",
-            data_schema=data_schema,
-            description_placeholders={"name": self.config_entry.title},
-        )
-
-    async def async_step_menu(self, user_input=None):
-        """Handle menu options flow."""
-
-        if user_input is not None:
-            options = self.config_entry.options | user_input
-            if CONF_MENU not in user_input:
-                options.pop(CONF_MENU, None)
-            return self.async_create_entry(data=options)
-
-        data_schema = self.add_suggested_values_to_schema(
-            get_menu_options_schema(self.va_type == VAType.MASTER_CONFIG),
-            self.config_entry.options,
-        )
-        return self.async_show_form(
-            step_id="menu",
             data_schema=data_schema,
             description_placeholders={"name": self.config_entry.title},
         )

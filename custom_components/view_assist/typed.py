@@ -76,6 +76,8 @@ class VABackgroundMode(StrEnum):
     DOWNLOAD_RANDOM = "download"
     DOWNLOAD_URL = "custom_url"
     IMMICH_RANDOM = "immich_random"
+    MEDIA_SOURCE = "media_source"
+    MEDIA_SOURCE_RANDOM = "media_source_random"
     LINKED = "link_to_entity"
 
 
@@ -116,6 +118,7 @@ class BackgroundConfig:
     background_mode: str | None = None
     background: str | None = None
     rotate_background_path: str | None = None
+    rotate_background_media_folder: dict[str, Any] | None = None
     rotate_background_linked_entity: str | None = None
     rotate_background_interval: int | None = None
     immich_server_url: str | None = None
@@ -190,6 +193,8 @@ class DashboardConfig:
     webpage: str | None = None
     menu: list[dict[str, Any]] = field(default_factory=list)
     menu_include_master: bool = False
+    view_parameters: dict[str, Any] = field(default_factory=dict)
+    view_parameters_include_master: bool = False
     background_settings: BackgroundConfig = field(default_factory=BackgroundConfig)
     display_settings: DisplayConfig = field(default_factory=DisplayConfig)
     tap_actions: TapActionsConfig = field(default_factory=TapActionsConfig)
