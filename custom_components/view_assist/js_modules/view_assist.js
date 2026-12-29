@@ -1,7 +1,7 @@
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc19"
+const version = "1.0.32-rc20"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
@@ -69,7 +69,9 @@ function hide_initial_loading_screen() {
   setTimeout(() => el.remove(), INITIAL_LOAD_FADE_MS);
 }
 
-show_initial_loading_screen();
+const in_frame = window.self !== window.top;
+
+if (!in_frame) show_initial_loading_screen();
 
 export async function await_element(el, hard = false) {
   if (el.localName?.includes("-"))
@@ -789,7 +791,7 @@ class ViewAssist {
           // On register, go to default page
           this.hide_sections();
           setTimeout(() => this.display_browser_id(), 2000);
-          setTimeout(() => window.location.reload());
+          if (newly_registered) setTimeout(() => window.location.reload());
           this.browser_navigate(payload.config.dashboard.home);
         }
 
@@ -1067,8 +1069,8 @@ class ViewAssist {
 }
 
 
-// Initialize when core web components are ready
-Promise.all([
+// Initialize when core web components are ready, unless embedded in a frame
+if (!in_frame) Promise.all([
   customElements.whenDefined("home-assistant"),
   customElements.whenDefined("hui-view"),
   //customElements.whenDefined("button-card")

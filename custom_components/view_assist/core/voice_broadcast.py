@@ -125,7 +125,7 @@ def make_recording(audio: bytes) -> bytes | None:
 
 @contextmanager
 def record_answer(entity: Any) -> Iterator[bytearray]:
-    """Record what a satellite hears the next time it listens without a wake word."""
+    """Record what a satellite hears the next time it listens for an answer."""
     name = "async_accept_pipeline_from_satellite"
     recording = bytearray()
     if name in entity.__dict__:
@@ -144,7 +144,9 @@ def record_answer(entity: Any) -> Iterator[bytearray]:
 
     async def accept(audio_stream: Any, *args: Any, **kwargs: Any) -> None:
         nonlocal recorded
-        if not recorded and not kwargs.get("wake_word_phrase"):
+        # Home Assistant takes what is heard while it waits for an answer as the answer.
+        # The reported wake word cannot tell: a Voice PE repeats the last one it heard.
+        if not recorded and getattr(entity, "_ask_question_future", None) is not None:
             recorded = True
             audio_stream = copy(audio_stream)
         await original(audio_stream, *args, **kwargs)

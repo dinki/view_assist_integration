@@ -105,14 +105,66 @@
               "background_mode": "Hintergrundbildquelle",
               "background": "Standard-Hintergrund",
               "rotate_background_path": "Bildpfad oder URL",
+              "rotate_background_media_folder": "Medienquellen-Ordner",
               "rotate_background_linked_entity": "Verknüpfte Entität",
               "rotate_background_interval": "Rotationsintervall"
             },
             "data_description": {
               "background": "Die Standard-Hintergrundbild-URL",
               "rotate_background_path": "Ein Pfad unter config/view_assist zum Laden von Bildern in lokalen Dateimodi. Eine URL zum Laden von Bildern im URL-Modus",
+              "rotate_background_media_folder": "Ordner, aus dem in den Medienquellen-Modi Bilder geladen werden, einschließlich bis zu 100 Unterordnern. Den Ordner im Medienbrowser öffnen und dann oben auswählen. Wird ein einzelnes Bild ausgewählt, wird nur dieses angezeigt",
               "rotate_background_linked_entity": "View Assist-Entität, mit der der Hintergrund verknüpft werden soll",
               "rotate_background_interval": "Intervall in Minuten für die Hintergrundrotation"
+            }
+          },
+          "menu_status_settings": {
+            "name": "Statussymbole",
+            "description": "Optionen für die Statussymbole",
+            "data": {
+              "status_icons_size": "Größe der Statussymbole",
+              "status_icons": "Start-Symbole"
+            },
+            "data_description": {
+              "status_icons_size": "Größe der Symbole in der Statussymbolanzeige",
+              "status_icons": "Erweiterte Option! Liste benutzerdefinierter Start-Symbole, die beim Start festgelegt werden. Ändern Sie dies nicht, wenn Sie nicht wissen, was Sie tun"
+            }
+          },
+          "legacy_menu": {
+            "name": "Legacy-Menü",
+            "description": "Optionen für das Menü der Legacy-Ansichten",
+            "data": {
+              "menu_config": "Menükonfiguration",
+              "menu_items": "Menüeinträge",
+              "menu_timeout": "Menü-Timeout"
+            },
+            "data_description": {
+              "menu_config": "Menüverhalten konfigurieren",
+              "menu_items": "Liste der Einträge, die im aktivierten Menü angezeigt werden",
+              "menu_timeout": "Zeit in Sekunden, bevor das Menü automatisch geschlossen wird (0 zum Deaktivieren)"
+            }
+          },
+          "card_menu": {
+            "name": "View Assist Card-Menü",
+            "description": "Dieses Menü wird nur von der View Assist Card unterstützt und funktioniert nicht mit den Legacy-Ansichten.",
+            "data": {
+              "menu_include_master": "Menüeinträge der Master-Konfiguration einbeziehen",
+              "menu": "Menüeinträge"
+            },
+            "data_description": {
+              "menu_include_master": "Zuerst die Menüeinträge der Master-Konfiguration anzeigen, gefolgt von den hier hinzugefügten Einträgen",
+              "menu": "Einträge zum Menü hinzufügen, jeweils mit Name, Symbol und Aktion"
+            }
+          },
+          "view_parameter_settings": {
+            "name": "Ansichtsparameter",
+            "description": "Parameter, die an die Ansichten übergeben werden",
+            "data": {
+              "view_parameters_include_master": "Parameter der Master-Konfiguration einbeziehen",
+              "view_parameters": "Parameter"
+            },
+            "data_description": {
+              "view_parameters_include_master": "Die Parameter der Master-Konfiguration zusätzlich zu den hier hinzugefügten verwenden. Ist ein Name in beiden vorhanden, gilt der Wert hier",
+              "view_parameters": "Parameter hinzufügen, jeweils mit Name und einem Text, einer Entität, einer Liste oder Schlüssel/Wert-Paaren als Wert. Vordefinierte Parameter in der Master-Konfiguration können bearbeitet, aber nicht gelöscht werden. Schlüssel/Wert-Paare als YAML eingeben, eines pro Zeile, z. B. room: kitchen"
             }
           },
           "display_settings": {
@@ -121,11 +173,6 @@
             "data": {
               "assist_prompt": "Assist-Eingabeaufforderung",
               "font_style": "Schriftstil",
-              "status_icons_size": "Größe der Statussymbole",
-              "status_icons": "Start-Symbole",
-              "menu_config": "Menükonfiguration",
-              "menu_items": "Menüeinträge",
-              "menu_timeout": "Menü-Timeout",
               "time_format": "Zeitformat",
               "screen_mode": "Kopfzeile und Seitenleiste ein-/ausblenden",
               "cycle_views": "Ansichten durchlaufen"
@@ -133,11 +180,6 @@
             "data_description": {
               "assist_prompt": "Der Assist-Benachrichtigungsstil für Weckworterkennung und Intent-Verarbeitung",
               "font_style": "Die Standardschriftart für dieses Satellitengerät. Der Schriftname muss exakt übereinstimmen und verfügbar sein",
-              "status_icons_size": "Größe der Symbole in der Statussymbolanzeige",
-              "status_icons": "Erweiterte Option! Liste benutzerdefinierter Start-Symbole, die beim Start festgelegt werden. Ändern Sie dies nicht, wenn Sie nicht wissen, was Sie tun",
-              "menu_config": "Menüverhalten konfigurieren",
-              "menu_items": "Liste der Einträge, die im aktivierten Menü angezeigt werden",
-              "menu_timeout": "Zeit in Sekunden, bevor das Menü automatisch geschlossen wird (0 zum Deaktivieren)",
               "time_format": "Legt das Zeitformat der Uhranzeige fest",
               "screen_mode": "Kopfzeile und Seitenleiste anzeigen oder ausblenden",
               "cycle_views": "Liste der Einträge, die im Zyklusmodus angezeigt werden"
@@ -243,6 +285,8 @@
         "local_random": "Zufälliges Bild aus lokalem Dateipfad",
         "download": "Zufälliges Bild von unsplash.com",
         "custom_url": "Bild von benutzerdefinierter URL",
+        "media_source": "Bildfolge aus Medienquelle",
+        "media_source_random": "Zufälliges Bild aus Medienquelle",
         "link_to_entity": "Anderes View Assist-Gerät spiegeln"
       }
     },
@@ -263,6 +307,10 @@
     }
   },
   "issues": {
+    "immich_background_deprecated": {
+      "title": "Immich-Hintergrundoption für {name} ist veraltet",
+      "description": "**{name}** verwendet die Hintergrundoption *Random photo from Immich server*. Diese ist veraltet und wird in einer zukünftigen Version entfernt.\n\nSo verwenden Sie Ihre Immich-Fotos weiter:\n\n1. Richten Sie die Immich-Integration in Home Assistant ein.\n2. Öffnen Sie die View Assist-Optionen für **{name}** und dort die Hintergrundeinstellungen in den Dashboard-Optionen.\n3. Wählen Sie als Quelle für das Hintergrundbild *Zufälliges Bild aus Medienquelle*.\n4. Öffnen Sie unter *Medienquellen-Ordner* Immich und wählen Sie ein Album oder eine andere Sammlung aus.\n\nDiese Meldung verschwindet, sobald die neue Option gespeichert ist."
+    },
     "no_resource_version": {
       "title": "View Assist-Ressourcenversionsprobleme beheben",
       "description": "Die View Assist Helper-Plugin-Ressource hat keine Versionskennung. Dies kann dazu führen, dass nicht die neueste Version verwendet wird. Bitte entfernen Sie die Ressource und starten Sie Home Assistant neu, um das Problem zu beheben."

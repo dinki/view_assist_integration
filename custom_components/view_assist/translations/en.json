@@ -59,7 +59,6 @@
           "main_config": "Core Device Configuration",
           "dashboard_options": "Dashboard Options",
           "default_options": "Default Options",
-          "menu": "Menu",
           "developer_options": "Developer Options"
         }
       },
@@ -104,6 +103,7 @@
               "background_mode": "Background image source",
               "background": "Default background",
               "rotate_background_path": "Image path or url",
+              "rotate_background_media_folder": "Media source folder",
               "rotate_background_linked_entity": "Linked entity",
               "rotate_background_interval": "Rotation interval",
               "immich_server_url": "Immich server URL",
@@ -113,6 +113,7 @@
             "data_description": {
               "background": "The default background image url",
               "rotate_background_path": "A path under config/view_assist to load images from in local file modes. A url to load images from in url mode",
+              "rotate_background_media_folder": "Folder to load images from in media source modes, including up to 100 folders inside it. Open the folder in the media browser, then press Select at the top. Selecting a single image shows only that image",
               "rotate_background_linked_entity": "View Assist entity to link the background to",
               "rotate_background_interval": "Interval in minutes to rotate the background",
               "immich_server_url": "Address and port of your Immich server, e.g. http://192.168.0.35:2283",
@@ -121,21 +122,53 @@
             }
           },
           "menu_status_settings": {
-            "name": "Menu & Status Icons",
-            "description": "Options for the menu and status icons",
+            "name": "Status Icons",
+            "description": "Options for the status icons",
             "data": {
               "status_icons_size": "Status icon size",
-              "status_icons": "Launch icons",
+              "status_icons": "Launch icons"
+            },
+            "data_description": {
+              "status_icons_size": "Size of the icons in the status icon display",
+              "status_icons": "Advanced option! List of custom launch icons to set on start up. Do not change this if you do not know what you are doing"
+            }
+          },
+          "legacy_menu": {
+            "name": "Legacy Menu",
+            "description": "Options for the menu used by the legacy views",
+            "data": {
               "menu_config": "Menu configuration",
               "menu_items": "Menu items",
               "menu_timeout": "Menu timeout"
             },
             "data_description": {
-              "status_icons_size": "Size of the icons in the status icon display",
-              "status_icons": "Advanced option! List of custom launch icons to set on start up. Do not change this if you do not know what you are doing",
               "menu_config": "Configure the menu behavior",
               "menu_items": "List of items to show in the menu when activated",
               "menu_timeout": "Time in seconds before menu automatically closes (0 to disable timeout)"
+            }
+          },
+          "card_menu": {
+            "name": "View Assist Card Menu",
+            "description": "The menu is only supported by the View Assist card and will not work with the legacy views.",
+            "data": {
+              "menu_include_master": "Include master config menu items",
+              "menu": "Menu items"
+            },
+            "data_description": {
+              "menu_include_master": "Show the master config menu items first, followed by the items added here",
+              "menu": "Add items to the menu, each with a name, icon and action"
+            }
+          },
+          "view_parameter_settings": {
+            "name": "View Parameters",
+            "description": "Parameters to pass to the views",
+            "data": {
+              "view_parameters_include_master": "Include master config parameters",
+              "view_parameters": "Parameters"
+            },
+            "data_description": {
+              "view_parameters_include_master": "Use the master config parameters as well as the ones added here. Where a name is in both, the value here is used",
+              "view_parameters": "Add parameters, each with a name and a text, entity, list or key/value value. Predefined parameters in the master config can be edited but not deleted. Enter key/value pairs as YAML, one per line, such as room: kitchen"
             }
           },
           "display_settings": {
@@ -259,18 +292,6 @@
           }
         }
       },
-      "menu": {
-        "title": "{name} Menu",
-        "data": {
-          "menu_include_master": "Include master config menu items",
-          "menu": "Menu items"
-        },
-        "data_description": {
-          "menu_include_master": "Show the master config menu items first, followed by the items added here",
-          "menu": "Add items to the menu, each with a name, icon and action"
-        },
-        "description": "The menu is only supported by the View Assist card and will not work with the legacy views."
-      },
       "developer_options": {
         "title": "{name} Developer Options",
         "data": {
@@ -335,7 +356,9 @@
         "download": "Random image from unsplash.com",
         "custom_url": "Image from custom url",
         "link_to_entity": "Mirror another View Assist device",
-        "immich_random": "Random photo from Immich server"
+        "immich_random": "Random photo from Immich server",
+        "media_source": "Sequenced image from media source",
+        "media_source_random": "Random image from media source"
       }
     },
     "menu_icons_selector": {
@@ -379,6 +402,10 @@
     }
   },
   "issues": {
+    "immich_background_deprecated": {
+      "title": "Immich background option is deprecated for {name}",
+      "description": "**{name}** uses the *Random photo from Immich server* background option, which is deprecated and will be removed in a future release.\n\nTo keep using your Immich photos:\n\n1. Set up the Immich integration in Home Assistant.\n2. Open the View Assist options for **{name}** and go to the background settings in the dashboard options.\n3. Set the background image source to *Random image from media source*.\n4. In *Media source folder*, open Immich, choose an album or other collection, and press Select.\n\nThis repair clears once the new option is saved."
+    },
     "no_resource_version": {
       "title": "Fix View Assist resource version issues",
       "description": "The view assist helper plugin resource has no version identifier.  This can cause it not to use the latest version.  Please remove the resource and restart Home Assistant to fix it."

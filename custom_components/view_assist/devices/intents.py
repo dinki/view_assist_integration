@@ -123,10 +123,15 @@ class DeviceIntentsHandler(DeviceModule):
             view_data = {} if self.keep_message else {"message": response}
 
             if not self.has_intent_handler_response:
-                word_count = len(response.split())
-                message_font_size = ["10vw", "8vw", "6vw", "4vw"][
-                    min(word_count // 6, 3)
-                ]
+                # Largest size at which this many characters fits the info view
+                message_font_size = next(
+                    (
+                        size
+                        for limit, size in ((35, "10vw"), (55, "8vw"), (125, "6vw"))
+                        if len(response) <= limit
+                    ),
+                    "4vw",
+                )
 
                 if not payload.get("intent"):
                     payload["intent"] = "AIResponse"

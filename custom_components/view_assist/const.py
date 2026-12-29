@@ -58,7 +58,7 @@ JSMODULES = [
     {
         "name": "View Assist Helper",
         "filename": "view_assist.js",
-        "version": "1.0.32-rc19",
+        "version": "1.0.32-rc20",
     },
     {
         "name": "View Assist Card",
@@ -68,6 +68,18 @@ JSMODULES = [
 ]
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
+
+# Always available to the views; editable in the master config but not removable
+PREDEFINED_VIEW_PARAMETERS = [
+    {"name": "Sports Teams", "value": ["AFC Halifax Town", "New Orleans Saints"]},
+    {
+        "name": "News Feeds",
+        "value": [
+            "http://feeds.bbci.co.uk/news/world/rss.xml",
+            "https://moxie.foxnews.com/google-publisher/latest.xml",
+        ],
+    },
+]
 
 # Keys in the temporary memory of a device
 LAST_READ_LIST = "last_read_list"
@@ -155,6 +167,7 @@ CONF_BACKGROUND_SETTINGS = "background_settings"
 CONF_BACKGROUND_MODE = "background_mode"
 CONF_BACKGROUND = "background"
 CONF_ROTATE_BACKGROUND_PATH = "rotate_background_path"
+CONF_ROTATE_BACKGROUND_MEDIA_FOLDER = "rotate_background_media_folder"
 CONF_ROTATE_BACKGROUND_LINKED_ENTITY = "rotate_background_linked_entity"
 CONF_ROTATE_BACKGROUND_INTERVAL = "rotate_background_interval"
 CONF_IMMICH_SERVER_URL = "immich_server_url"
@@ -163,6 +176,11 @@ CONF_IMMICH_ALBUM_NAME = "immich_album_name"
 
 CONF_DISPLAY_SETTINGS = "display_settings"
 CONF_MENU_STATUS_SETTINGS = "menu_status_settings"
+CONF_LEGACY_MENU = "legacy_menu"
+CONF_CARD_MENU = "card_menu"
+CONF_VIEW_PARAMETER_SETTINGS = "view_parameter_settings"
+CONF_VIEW_PARAMETERS = "view_parameters"
+CONF_VIEW_PARAMETERS_INCLUDE_MASTER = "view_parameters_include_master"
 CONF_ASSIST_PROMPT = "assist_prompt"
 CONF_STATUS_ICON_SIZE = "status_icons_size"
 CONF_FONT_STYLE = "font_style"
@@ -218,7 +236,6 @@ CONF_ROTATE_BACKGROUND_SOURCE = "rotate_background_source"
 
 # Clock view styles, selectable per satellite (values match clock.yaml)
 VA_CLOCK_STYLES = ["standard", "alternate"]
-
 
 DEFAULT_VALUES = {
     # Dashboard options

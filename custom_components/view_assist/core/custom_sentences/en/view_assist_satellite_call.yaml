@@ -1,0 +1,72 @@
+language: "en"
+expansion_rules:
+  satellite_call: "(drop in|drop-in|drop into|dropping|dropping in)"
+  satellite_call_name: "(call|drop in|drop-in|intercom)"
+
+intents:
+  ViewAssistSatelliteCall:
+    data:
+      - sentences:
+          - "<satellite_call> [on|to|in|with|at] [<the>] {area}"
+          - "(start|open) [a|an|the] (drop in|drop-in|intercom|call) (on|to|in|with) [<the>] {area}"
+          - "(call|intercom) [<the>] {area}"
+          - "(talk|connect) to [<the>] {area}"
+  # Also what is listened for during a call, in the language of the satellite.
+  # For another language, translate these sentences. The code has no fixed words.
+  ViewAssistHangUp:
+    data:
+      - sentences:
+          - "hang up [the] [phone|call|intercom]"
+          - "(end|stop|close) [the] <satellite_call_name>"
+          - "disconnect [the] [<satellite_call_name>]"
+responses:
+  intents:
+    ViewAssistSatelliteCall:
+      default: >
+        {% set error = slots.error if slots.error is defined else none %}
+        {% set area = slots.area if slots.area is defined and slots.area else 'other room' %}
+
+        {% if error == 'muted' %}
+            I can't call the {{ area }}. The microphone there is muted.
+        {% elif error == 'muted_here' %}
+            I can't make a call. The microphone here is muted.
+        {% elif error == 'do_not_disturb' %}
+            I can't call the {{ area }}. Do not disturb is on there.
+        {% elif error == 'busy' %}
+            The {{ area }} is busy. Try again in a moment.
+        {% elif error == 'in_call' %}
+            Another call is already active.
+        {% elif error == 'not_connected' %}
+            The satellite in the {{ area }} is not connected.
+        {% elif error == 'same_room' %}
+            You are already in the {{ area }}.
+        {% elif error == 'no_satellite' %}
+            I could not find a satellite in the {{ area }}.
+        {% elif error == 'area_not_found' %}
+            I could not find the area named {{ area }}.
+        {% elif error %}
+            I can't make a call from here.
+        {% else %}
+            Calling the {{ area }}.
+        {% endif %}
+
+      # Spoken in the other room before its microphone opens
+      satellite_call_notice: "{{ slots.area }} is calling. Connecting now."
+      # Spoken on a satellite without a screen when the call starts
+      satellite_call_connected: "Connected to {{ slots.area }}."
+      # Spoken to the caller if the call cannot start after all
+      satellite_call_failed: "Sorry, I could not connect to the {{ slots.area }}."
+
+      # Shown on the call screen, above the name of the other room. Not spoken.
+      satellite_call_incoming_title: "Call from"
+      satellite_call_calling_title: "Calling"
+      satellite_call_connected_title: "Connected to"
+      # The red button
+      satellite_call_button: "Hang up"
+    ViewAssistHangUp:
+      default: >
+        {% if slots.error is defined and slots.error %}
+            There is no call to end from here.
+        {% else %}
+            Call ended.
+        {% endif %}

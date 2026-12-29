@@ -4,14 +4,17 @@ import asyncio
 import logging
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import slugify
 
 from .const import (
     CONF_BACKGROUND_SETTINGS,
     CONF_DISPLAY_SETTINGS,
     CONF_MENU,
     CONF_TAP_ACTIONS,
+    CONF_VIEW_PARAMETERS,
     DEFAULT_VALUES,
     DOMAIN,
+    PREDEFINED_VIEW_PARAMETERS,
 )
 from .helpers import ensure_list, get_key, get_master_config_entry
 from .typed import (
@@ -32,6 +35,24 @@ def _merge_menus(
     merged = list(master_items or [])
     merged.extend(item for item in device_items or [] if item not in merged)
     return merged
+
+
+def _view_parameters_to_dict(parameters: list[dict]) -> dict:
+    """Return view parameter values keyed by slugified name."""
+    return {slugify(parameter["name"]): parameter["value"] for parameter in parameters}
+
+
+def _build_view_parameters(
+    master_parameters: list[dict],
+    device_parameters: list[dict],
+    include_master: bool,
+) -> dict:
+    """Return the view parameters, which always include the predefined ones."""
+    predefined = _view_parameters_to_dict(PREDEFINED_VIEW_PARAMETERS)
+    master = predefined | _view_parameters_to_dict(master_parameters)
+    if device_parameters and not include_master:
+        master = {key: master[key] for key in predefined}
+    return master | _view_parameters_to_dict(device_parameters)
 
 
 def set_runtime_data_for_config(  # noqa: C901
@@ -161,6 +182,13 @@ def set_runtime_data_for_config(  # noqa: C901
             master_config_options.get(CONF_MENU),
             config_entry.options.get(CONF_MENU),
         )
+
+    # Options hold a list of names and values, as the selector needs
+    r.dashboard.view_parameters = _build_view_parameters(
+        master_config_options.get(CONF_VIEW_PARAMETERS, []),
+        [] if is_master else config_entry.options.get(CONF_VIEW_PARAMETERS, []),
+        r.dashboard.view_parameters_include_master,
+    )
 
     # Default options - doesn't yet handle sections
     for attr in r.default.__dict__:
