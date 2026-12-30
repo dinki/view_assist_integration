@@ -241,6 +241,31 @@ def get_tap_action_selector(stored: str | list | None) -> ChooseSelector:
     )
 
 
+def get_core_config_schema(
+    hass: HomeAssistant, va_type: VAType, display_device: str | None = None
+) -> vol.Schema:
+    """Return schema for the core device configuration."""
+    if va_type not in (VAType.VIEW_AUDIO, VAType.VACA):
+        return BASE_DEVICE_SCHEMA
+    display_devices = get_display_devices(hass)
+    # Keep the configured display selectable while its browser is not connected
+    if display_device and display_device not in [d["value"] for d in display_devices]:
+        display_devices.append({"value": display_device, "label": display_device})
+    return BASE_DEVICE_SCHEMA.extend(
+        {
+            vol.Optional(CONF_ORIENTATION_SENSOR, default=vol.UNDEFINED): (
+                EntitySelector(EntitySelectorConfig(domain=SENSOR_DOMAIN))
+            ),
+            vol.Required(CONF_DISPLAY_DEVICE): SelectSelector(
+                SelectSelectorConfig(
+                    options=display_devices,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+        }
+    )
+
+
 async def get_dashboard_options_schema(
     hass: HomeAssistant, config_entry: VAConfigEntry | None
 ) -> vol.Schema:
@@ -1022,27 +1047,14 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
             )
             return self.async_create_entry(data=None)
 
-        if self.va_type in DISPLAY_DEVICE_TYPES:
-            data_schema = BASE_DEVICE_SCHEMA.extend(
-                {
-                    vol.Optional(
-                        CONF_ORIENTATION_SENSOR, default=vol.UNDEFINED
-                    ): EntitySelector(EntitySelectorConfig(domain=SENSOR_DOMAIN)),
-                    vol.Required(CONF_DISPLAY_DEVICE): SelectSelector(
-                        SelectSelectorConfig(
-                            options=get_display_devices(self.hass, self.config_entry),
-                            mode=SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                }
-            )
-            data_schema = self.add_suggested_values_to_schema(
-                data_schema, self.config_entry.data
-            )
-        else:  # audio_only
-            data_schema = self.add_suggested_values_to_schema(
-                BASE_DEVICE_SCHEMA, self.config_entry.data
-            )
+        data_schema = self.add_suggested_values_to_schema(
+            get_core_config_schema(
+                self.hass,
+                self.va_type,
+                self.config_entry.data.get(CONF_DISPLAY_DEVICE),
+            ),
+            self.config_entry.data,
+        )
 
         # Show the form for the selected type
         return self.async_show_form(

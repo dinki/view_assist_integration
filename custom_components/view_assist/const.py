@@ -67,6 +67,10 @@ JSMODULES = [
         "version": "0.1.12",
     },
 ]
+SETTINGS_PANEL_URL = "view-assist-settings"
+SETTINGS_PANEL_FILENAME = "settings_panel.js"
+SETTINGS_PANEL_VERSION = "0.24.1"
+
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
 

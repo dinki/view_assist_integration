@@ -26,6 +26,7 @@ from .intercom import IntercomManager
 from .javascript import JSModuleRegistration
 from .llm import LLMManager
 from .services import Services
+from .settings_panel import SettingsPanelManager
 from .templates import TemplatesManager
 from .timers import TimerManager
 from .translator import Translator
@@ -50,6 +51,7 @@ LOAD_MODULES = [
     CalendarDialogManager,
     IntercomManager,
     VoiceBroadcastManager,
+    SettingsPanelManager,
 ]
 
 

@@ -330,6 +330,64 @@
         "hide_sidebar": "Сакриј бочни мени",
         "no_hide": "Не сакривај елементе"
       }
+    },
+    "settings_panel": {
+      "options": {
+        "master": "Главна конфигурација",
+        "device": "Уређај",
+        "views": "Прикази",
+        "background": "Позадина",
+        "display": "Екран",
+        "menu": "Мени",
+        "tap_actions": "Акције додира",
+        "attract": "Режим привлачења",
+        "defaults": "Подразумевано",
+        "integration": "Интеграција",
+        "developer": "Програмер",
+        "set_here": "Подешено овде",
+        "from_master": "Из главне",
+        "changed": "Измењено",
+        "default": "Подразумевано",
+        "use_master": "Користи вредност из главне конфигурације",
+        "use_default": "Врати на подразумевано",
+        "secret_saved": "Сачувано. Унесите ново за замену",
+        "save": "Сачувај",
+        "discard": "Одбаци",
+        "no_changes": "Нема несачуваних измена",
+        "unsaved": "Несачуване измене",
+        "saving": "Чување…",
+        "saved": "Сачувано",
+        "invalid": "Проверите ово подешавање",
+        "save_failed": "Чување није успело",
+        "load_failed": "Учитавање подешавања није успело",
+        "retry": "Покушај поново",
+        "add_satellite": "Додај сателит",
+        "loading": "Учитавање…",
+        "screenshot": "Снимак екрана",
+        "refresh": "Освежи",
+        "taking_screenshot": "Прављење снимка екрана…",
+        "screenshot_failed": "Снимак екрана није успео",
+        "no_screenshot": "Снимак екрана није доступан. Потребно је да интеграција Android Debug Bridge буде повезана са овим екраном.",
+        "test_items": "Испробајте одмах, без чувања",
+        "test_on": "Тестирај на",
+        "test_item": "Тестирај {item}",
+        "test_running": "{item} се извршава на {satellite}…",
+        "test_worked": "{item} је извршено на {satellite}",
+        "test_failed": "{item} није успело на {satellite}. Није препознато или није успело. Детаљи су у Home Assistant дневнику",
+        "test_not_connected": "{satellite} није повезан"
+      }
+    },
+    "attract_items_selector": {
+      "fields": {
+        "name": {
+          "name": "Реченица или назив",
+          "description": "Шта бисте рекли, на пример прикажи предњу камеру. Ако додате акцију испод, ово је само њен назив"
+        },
+        "action": {
+          "name": "Home Assistant акција",
+          "description": "Опционо. Извршава се уместо реченице. Променљива device_entity_id означава овај сателит"
+        }
+      }
     }
   },
   "issues": {

@@ -9,6 +9,7 @@ from homeassistant.helpers import discovery_flow, issue_registry as ir
 
 from .const import CONF_BACKGROUND_MODE, CONF_BACKGROUND_SETTINGS, DOMAIN
 from .core import CoreManager
+from .core.settings_panel import async_remove_settings_panel
 from .data import set_runtime_data_for_config
 from .devices import DeviceManager
 from .helpers import get_integration_entries, get_master_config_entry, is_first_instance
@@ -115,5 +116,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: VAConfigEntry):
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: VAConfigEntry) -> None:
-    """Clear repairs for a removed config entry."""
+    """Clear repairs, and remove the settings panel with the master config entry."""
     ir.async_delete_issue(hass, DOMAIN, f"{IMMICH_BACKGROUND_ISSUE}_{entry.entry_id}")
+    if entry.data[CONF_TYPE] == VAType.MASTER_CONFIG:
+        async_remove_settings_panel(hass)
