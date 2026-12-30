@@ -949,6 +949,32 @@ class TimerHandler:
         mic_entity = er.async_get(self.hass).async_get(entry.data.get("mic_device", ""))
         return mic_entity.device_id if mic_entity else None
 
+    async def async_run_command(
+        self, entry: VAConfigEntry, command: str
+    ) -> IntentResponse | None:
+        """Run a command as if it was said to a satellite and return its response.
+
+        The response is returned before the satellite has finished speaking it.
+        """
+        device_id = self._get_mic_device_id(entry)
+        if (satellite := self._get_satellite(device_id)) is None:
+            raise ServiceValidationError(f"No voice satellite found for {entry.title}")
+
+        response = self.hass.loop.create_future()
+        task = self.hass.async_create_background_task(
+            self._run_voice_command(
+                entry,
+                device_id,
+                satellite,
+                command,
+                silent=False,
+                on_response=response.set_result,
+            ),
+            f"VA command {entry.entry_id}",
+        )
+        await asyncio.wait([response, task], return_when=asyncio.FIRST_COMPLETED)
+        return response.result() if response.done() else None
+
     async def async_run_local_command(
         self, entry: VAConfigEntry, command: str, silent: bool = True
     ) -> bool:
@@ -972,6 +998,7 @@ class TimerHandler:
         command: str,
         silent: bool,
         local_only: bool = False,
+        on_response: Callable[[IntentResponse], None] | None = None,
     ) -> bool:
         """Run a command on a satellite and, unless silent, play the response.
 
@@ -1041,6 +1068,8 @@ class TimerHandler:
             if response is None:
                 _LOGGER.warning("Command %s was not recognised", command)
                 return False
+            if on_response:
+                on_response(response)
             if response.response_type == IntentResponseType.ERROR:
                 speech = response.speech.get("plain", {}).get("speech", "")
                 _LOGGER.warning("Command %s failed: %s", command, speech)

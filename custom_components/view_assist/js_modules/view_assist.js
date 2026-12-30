@@ -8,6 +8,10 @@ const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
 const INITIAL_LOAD_FADE_MS = 400;
 
+const SETTINGS_PATH = "/view-assist-settings";
+// Also set by the developer button in the settings panel
+const DEVELOPER_KEY = "view_assist_developer";
+
 function show_initial_loading_screen() {
   // Hide the unstyled/unhidden page immediately (no transition) and cover it
   // with a loading screen while View Assist connects and configures itself
@@ -545,6 +549,40 @@ class ViewAssist {
     return missingModules
   }
 
+  async load_notice_texts() {
+    if (this.notice_text) return;
+    const localize = await this._hass.loadBackendTranslation("selector", "view_assist");
+    this.notice_text = (key) => localize(`component.view_assist.selector.settings_panel.options.notice_${key}`);
+  }
+
+  create_notice_choice(notice) {
+    // Asks what this browser is for, as a computer should not be registered as a display
+    const create_button = (key, on_click) => {
+      const button = document.createElement("button");
+      button.textContent = this.notice_text(key);
+      button.addEventListener("click", on_click);
+      return button;
+    };
+    const title = document.createElement("p");
+    title.textContent = this.notice_text("title");
+    const choice = document.createElement("p");
+    choice.textContent = this.notice_text("choice");
+
+    const display = create_button("display", () => {
+      this.is_display = true;
+      notice.remove();
+      this.display_browser_id();
+    });
+    // The settings and the dashboard editor are for administrators only
+    if (!this._hass.user?.is_admin) return [title, choice, display];
+    const settings = create_button("settings", () => this.browser_navigate(SETTINGS_PATH));
+    const developer = create_button("developer", () => {
+      localStorage.setItem(DEVELOPER_KEY, "true");
+      notice.remove();
+    });
+    return [title, choice, settings, display, developer];
+  }
+
   async display_browser_id() {
     const elRoot = await selectTree(
       document.body,
@@ -552,7 +590,8 @@ class ViewAssist {
     );
 
     try {
-      if (!this.variables.registered && location.pathname.includes("view-assist")) {
+      if (!this.variables.registered && location.pathname.includes("view-assist") && !localStorage.getItem(DEVELOPER_KEY)) {
+        await this.load_notice_texts();
         let elMain = await selectTree(
           elRoot,
           "$ div hui-view-container hui-view"
@@ -565,13 +604,19 @@ class ViewAssist {
           elMain.append(browserId);
 
           const vadiv = document.createElement("div");
+          const is_display = this.is_display || typeof ViewAssistApp !== "undefined";
 
-          vadiv.innerHTML = '<p class="displayID">Display ID: ' + this.get_browser_id() + '</p>';
-          vadiv.innerHTML += '<p class="message" style="font-size: 4vh">Register this device in View Assist to start using it. You may see a template error until you do</p>';
+          if (is_display) {
+            vadiv.innerHTML = '<p class="displayID">Display ID: ' + this.get_browser_id() + '</p>';
+            vadiv.innerHTML += '<p class="message" style="font-size: 4vh">Register this device in View Assist to start using it. You may see a template error until you do</p>';
+          } else {
+            browserId.className = "choice";
+            vadiv.append(...this.create_notice_choice(browserId));
+          }
           const missingModules = this.missingModules();
           if (missingModules.length > 0) {
-            vadiv.innerHTML += '<p class="missingResources" style="background-color: rgba(126, 3, 3, 0.8);">Missing resources! You must install these before continuing or View Assist will not work.</br>' + missingModules.join(", ") + '</p>';
-          } else {
+            vadiv.insertAdjacentHTML("beforeend", '<p class="missingResources" style="background-color: rgba(126, 3, 3, 0.8);">Missing resources! You must install these before continuing or View Assist will not work.</br>' + missingModules.join(", ") + '</p>');
+          } else if (is_display) {
             vadiv.innerHTML += '<p class="noMissingResources" style="background-color: rgba(3, 126, 3, 0.8);">Base required resources are detected!</p>';
           }
           browserId.shadowRoot.appendChild(vadiv);
@@ -593,6 +638,21 @@ class ViewAssist {
               justify-content: center;
               width: 70%;
               text-align: center;
+            }
+            :host(.choice) { top: 12%; font-size: 4vh; }
+            :host(.choice) p { margin: 2.5vh 0; }
+            button {
+              display: block;
+              width: 100%;
+              margin: 2vh 0;
+              padding: 1.5vh;
+              font: inherit;
+              font-size: 3.5vh;
+              color: inherit;
+              background: rgba(92, 130, 167, 0.4);
+              border: 0.3vh solid #5C82A7;
+              border-radius: 1vh;
+              cursor: pointer;
             }
             `
           );

@@ -1,7 +1,6 @@
 """Side panel for editing the master and satellite settings, and the plugins."""
 
 import logging
-from base64 import b64encode
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -18,12 +17,11 @@ from homeassistant.components.websocket_api import (
     require_admin,
     websocket_command,
 )
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_TYPE
+from homeassistant.const import CONF_NAME, CONF_TYPE, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import section
-from homeassistant.exceptions import TemplateError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.exceptions import ServiceValidationError, TemplateError
+from homeassistant.helpers.intent import IntentResponseType
 from homeassistant.helpers.json import json_dumps
 from homeassistant.helpers.selector import Selector
 from homeassistant.util import slugify
@@ -115,10 +113,10 @@ from .plugins import (
     save_new_plugin,
     save_plugin,
 )
+from .timers import TimerManager
 
 _LOGGER = logging.getLogger(__name__)
 
-ADB_DOMAIN = "androidtv"
 # Home Assistant has intents of its own for these, which View Assist does not replace
 BUILT_IN_FEATURES = ("list", "person_locate", "weather")
 PANEL_COMPONENT = "view-assist-settings-panel"
@@ -216,8 +214,7 @@ type Variables = dict[str, list[dict[str, Any]]]
 class DevicePreview(StrEnum):
     """What the panel shows as the picture of a satellite."""
 
-    SCREENSHOT = "screenshot"
-    NO_SCREENSHOT = "no_screenshot"
+    MIRROR = "mirror"
     VOICE = "voice"
 
 
@@ -290,33 +287,13 @@ def _get_entries(hass: HomeAssistant) -> list[VAConfigEntry]:
     return [master, *devices] if master else devices
 
 
-def _get_adb_entry(hass: HomeAssistant, entry: VAConfigEntry) -> ConfigEntry | None:
-    """Return the loaded Android Debug Bridge entry for the display of a satellite."""
-    mic = er.async_get(hass).async_get(entry.data.get(CONF_MIC_DEVICE) or "")
-    if mic is None or mic.config_entry_id is None:
-        return None
-    # The companion app and Android Debug Bridge only have the address in common
-    companion = hass.config_entries.async_get_entry(mic.config_entry_id)
-    if companion is None or not (host := companion.data.get(CONF_HOST)):
-        return None
-    for adb_entry in hass.config_entries.async_entries(ADB_DOMAIN):
-        if (
-            adb_entry.data.get(CONF_HOST) == host
-            and adb_entry.state is ConfigEntryState.LOADED
-        ):
-            return adb_entry
-    return None
-
-
 def _get_preview(hass: HomeAssistant, entry: VAConfigEntry) -> DevicePreview | None:
     """Return the kind of picture to show for a config entry."""
     if _is_master(entry):
         return None
     if entry.data[CONF_TYPE] == VAType.AUDIO_ONLY:
         return DevicePreview.VOICE
-    if _get_adb_entry(hass, entry):
-        return DevicePreview.SCREENSHOT
-    return DevicePreview.NO_SCREENSHOT
+    return DevicePreview.MIRROR
 
 
 def _get_schema_fields(
@@ -624,8 +601,8 @@ class SettingsPanelManager:
         """Register the panel and its websocket commands."""
         async_register_command(self.hass, handle_get_settings)
         async_register_command(self.hass, handle_save_settings)
-        async_register_command(self.hass, handle_get_screenshot)
         async_register_command(self.hass, handle_test_attract)
+        async_register_command(self.hass, handle_run_command)
         async_register_command(self.hass, handle_get_intents)
         async_register_command(self.hass, handle_save_intents)
         async_register_command(self.hass, handle_get_plugins)
@@ -762,37 +739,6 @@ async def handle_save_settings(
 
 @websocket_command(
     {
-        vol.Required("type"): f"{DOMAIN}/settings/screenshot",
-        vol.Required("entry_id"): str,
-    }
-)
-@require_admin
-@async_response
-async def handle_get_screenshot(
-    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Take a new screenshot of a satellite display and send it."""
-    entries = {entry.entry_id: entry for entry in _get_entries(hass)}
-    entry = entries.get(msg["entry_id"])
-    adb_entry = _get_adb_entry(hass, entry) if entry else None
-    if adb_entry is None:
-        connection.send_error(msg["id"], "not_found", "No screenshot available")
-        return
-
-    # The media player entity only updates its picture every few minutes
-    try:
-        image = await adb_entry.runtime_data.aftv.adb_screencap()
-    except Exception as ex:  # noqa: BLE001
-        _LOGGER.debug("Unable to take screenshot of %s: %s", entry.title, ex)
-        image = None
-    if not image:
-        connection.send_error(msg["id"], "screenshot_failed", "Screenshot failed")
-        return
-    connection.send_result(msg["id"], {"image": b64encode(image).decode()})
-
-
-@websocket_command(
-    {
         vol.Required("type"): f"{DOMAIN}/settings/test_attract",
         vol.Required("entry_id"): str,
         vol.Required("item"): {
@@ -816,6 +762,45 @@ async def handle_test_attract(
         return
     worked = await manager.async_test(msg["item"], msg["speak"])
     connection.send_result(msg["id"], {"worked": worked})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/settings/run_command",
+        vol.Required("entry_id"): str,
+        vol.Required("command"): vol.All(str, vol.Strip, vol.Length(min=1)),
+    }
+)
+@require_admin
+@async_response
+async def handle_run_command(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Run a command as if it was said to a satellite, and send its reply."""
+    entries = {entry.entry_id: entry for entry in _get_entries(hass)}
+    entry = entries.get(msg["entry_id"])
+    timers = TimerManager.get(hass)
+    satellite = (
+        hass.states.get(entry.data.get(CONF_MIC_DEVICE) or "") if entry else None
+    )
+    if timers is None or satellite is None or satellite.state == STATE_UNAVAILABLE:
+        connection.send_error(msg["id"], "not_connected", "Satellite is not connected")
+        return
+    try:
+        response = await timers.async_run_command(entry, msg["command"])
+    except ServiceValidationError as ex:
+        connection.send_error(msg["id"], "not_connected", str(ex))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "worked": response is not None
+            and response.response_type != IntentResponseType.ERROR,
+            "reply": response.speech.get("plain", {}).get("speech", "")
+            if response
+            else "",
+        },
+    )
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/intents/get"})

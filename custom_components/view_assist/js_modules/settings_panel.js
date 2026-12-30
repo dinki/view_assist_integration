@@ -7,6 +7,12 @@ const NOT_READY_RETRIES = 30;
 const NOT_READY_DELAY = 1000;
 const ATTRACT_ITEMS = "attract_settings.items";
 const ATTRACT_SPEAK = "attract_settings.speak";
+const DASHBOARD_PATH = "/view-assist";
+// Phrases to try, by the name of their text. A satellite without a display cannot show things
+const VOICE_EXAMPLES = ["weather", "time", "timer", "list"];
+const DISPLAY_EXAMPLES = [...VOICE_EXAMPLES, "cameras", "clock"];
+// Read by view_assist.js, which then leaves out its notice about registering this browser
+const DEVELOPER_KEY = "view_assist_developer";
 
 const STYLES = `
   :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); }
@@ -42,12 +48,8 @@ const STYLES = `
   .tests button { display: flex; align-items: center; gap: 0.6em; width: 100%; padding: 0.3em 0.4em; text-align: left; overflow-wrap: anywhere; }
   .tests button ha-icon { flex: none; color: var(--primary-color); }
   .preview { display: flex; flex-direction: column; align-items: center; gap: 0.6em; padding: 0.6em 0 1em; }
-  .preview img { max-width: 100%; max-height: 60vh; border-radius: 0.75em; border: thin solid var(--divider-color); }
-  .preview img.stale { opacity: 0.5; }
   .preview svg { width: 40%; max-width: 40vh; }
-  .preview .caption { display: flex; align-items: center; justify-content: center; gap: 0.6em; text-align: center; }
-  .preview .empty { padding: 3em 1em; width: 100%; box-sizing: border-box; border-radius: 0.75em; text-align: center;
-    background: var(--secondary-background-color); color: var(--secondary-text-color); }
+  .preview .mirror-box { width: 100%; }
   footer { display: flex; align-items: center; justify-content: flex-end; gap: 0.6em; padding: 0.8em 0; position: sticky; bottom: 0;
     background: var(--card-background-color); border-top: thin solid var(--divider-color); }
   footer .status { flex: 1; color: var(--secondary-text-color); }
@@ -58,22 +60,42 @@ const STYLES = `
   .mirror-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; margin: 0.8em 0; padding: 0.6em 1em; border-radius: 0.5em;
     background: color-mix(in srgb, var(--primary-color) 14%, transparent); }
   .mirror-bar > span { flex: 1; }
+  .command { margin-top: 1.6em; }
+  .command .examples { display: flex; flex-wrap: wrap; gap: 0.5em; margin: 0.8em 0; }
+  .command .examples button { border-radius: 1.4em; }
+  .command .reply { min-height: 1.4em; margin: 0.8em 0 0; font-size: 1.2em; line-height: 1.4; overflow-wrap: anywhere; }
+  .command .reply.failed { color: var(--error-color); }
+  .speaker { box-sizing: border-box; padding: 1em; text-align: center; }
+  .speaker svg { width: 30%; max-width: 30vh; }
   .mirror-screen { position: relative; overflow: hidden; margin: 0 auto; border-radius: 0.75em; background: black; }
   .mirror-screen.lost { opacity: 0.35; }
   .mirror-screen iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
   .separator { border-top: medium solid var(--divider-color); margin: 0.8em 0.4em 0.4em; padding: 0.8em 0.4em 0; font-size: 0.85em; color: var(--secondary-text-color); }
   :host([narrow]) .separator { flex-basis: 100%; }
   main.welcome { padding: 0; overflow: hidden; }
-  .hero { padding: 3em 1.5em; text-align: center; color: white; background: radial-gradient(ellipse at 50% 40%, #13506f, #0b1319 75%); }
-  .hero svg { display: block; width: 16em; max-width: 70%; margin: 0 auto 1.2em; }
-  .hero h2 { margin: 0; font-size: 2.6em; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }
-  .hero p { margin: 0.6em 0 0; font-size: 1.1em; color: #c3d1db; }
+  .hero { padding: 2.4em 1.5em; text-align: center; color: white; background: radial-gradient(ellipse at 50% 40%, #13506f, #0b1319 75%); }
+  .hero svg { display: block; width: 11em; max-width: 50%; margin: 0 auto 1.4em; }
+  .hero h2 { max-width: 21ch; margin: 0 auto; font-size: 2.2em; font-weight: 500; line-height: 1.1; text-wrap: balance; }
+  .hero p { max-width: 38em; margin: 0.8em auto 0; font-size: 1.1em; line-height: 1.5; color: #c3d1db; }
   .about { padding: 1.5em; line-height: 1.5; }
-  .about > p { margin: 0 0 1.5em; font-size: 1.1em; }
-  .about section { display: flex; gap: 1em; margin-top: 1.2em; }
-  .about section ha-icon { flex: none; color: var(--primary-color); }
-  .about h3 { margin: 0 0 0.2em; font-size: 1em; font-weight: 500; }
-  .about section p { margin: 0; color: var(--secondary-text-color); }
+  .about.mockup h3 { margin: 0; font-size: 1.3em; }
+  .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr)); gap: 1.6em 1.4em; margin: 1em 0 2em; }
+  .device { min-width: 0; }
+  .bezel { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; aspect-ratio: 1.8; padding: 3.2%; border-radius: 0.9em; background: #22262b;
+    box-shadow: inset 0 0.1em 0 #555; }
+  .bezel.voice { background: var(--secondary-background-color); box-shadow: none; }
+  .bezel svg { position: absolute; inset: 12% 0; width: 100%; height: 76%; }
+  .bezel .mirror-box { position: absolute; inset: 0.6em; display: flex; align-items: center; }
+  .bezel .mirror-screen { border-radius: 0.4em; }
+  .bezel .waiting { position: absolute; inset: 0.6em; border-radius: 0.4em; background: black; }
+  .bezel .cover { position: absolute; inset: 0; width: 100%; border-radius: inherit; }
+  .bezel .cover:hover { background: none; box-shadow: 0 0 0 0.2em var(--primary-color); }
+  .device .line { margin: 0.5em 0 0; }
+  .device .name { font-size: 1.1em; font-weight: 500; overflow-wrap: anywhere; }
+  .device .link { padding: 0.3em 0.5em; color: var(--primary-color); }
+  .about .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 1.6em; padding: 1.4em 0; border-top: thin solid var(--divider-color); }
+  .about .columns p { margin: 0.4em 0 1em; color: var(--secondary-text-color); }
+  .about .links { display: flex; flex-wrap: wrap; gap: 0.6em; }
   .mockup { padding-bottom: 1em; }
   .mockup .title { display: flex; align-items: center; gap: 0.6em; margin-bottom: 0.4em; }
   .mockup .title h2 { flex: 1; }
@@ -183,6 +205,11 @@ function createIcon(name) {
   const icon = create("ha-icon");
   icon.icon = name;
   return icon;
+}
+
+function navigate(path) {
+  history.pushState(null, "", path);
+  window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
 }
 
 // Home Assistant only loads its form controls with the pages that use them
@@ -1875,6 +1902,58 @@ class PluginBrowser {
   }
 }
 
+// Shows a satellite display, live and for viewing only. The height is a part of the window
+// Without a maximum height, part of the window, the screen is fitted inside its box
+function createMirrorScreen(panel, device, maxHeight, onUpdate) {
+  const status = create("div", "warning");
+  status.setAttribute("role", "status");
+
+  const box = create("div", "mirror-box");
+  const screen = create("div", "mirror-screen");
+  const frame = createMirrorFrame(device);
+  frame.title = panel._text("mirroring", { name: device.title });
+  frame.inert = true;
+  frame.allow = "autoplay 'none'; camera 'none'; microphone 'none'";
+  frame.src = device.path || DASHBOARD_PATH;
+  screen.append(frame);
+  box.append(screen);
+
+  let size;
+  const fit = () => {
+    const { width, height } = size;
+    const scale = Math.min(box.clientWidth / width, (maxHeight ? window.innerHeight * maxHeight : box.clientHeight) / height);
+    frame.style.width = `${width}px`;
+    frame.style.height = `${height}px`;
+    frame.style.transform = `scale(${scale})`;
+    screen.style.width = `${width * scale}px`;
+    screen.style.height = `${height * scale}px`;
+  };
+  const update = ({ connected, screen: known }) => {
+    size = known ?? MIRROR_SIZE;
+    status.hidden = connected;
+    status.textContent = connected ? "" : panel._text("mirror_lost", { name: device.title });
+    screen.classList.toggle("lost", !connected);
+    fit();
+    onUpdate?.(connected);
+  };
+  const listener = ({ source, origin, data }) => {
+    if (source === frame.contentWindow && origin === window.location.origin && data?.type === "view-assist-mirror") update(data);
+  };
+  window.addEventListener("message", listener);
+  const observer = new ResizeObserver(fit);
+  update(device);
+  observer.observe(box);
+  return {
+    box,
+    elements: [status, box, create("div", "hint", panel._text("mirror_hint"))],
+    stop: () => {
+      window.removeEventListener("message", listener);
+      observer.disconnect();
+      frame.remove();
+    },
+  };
+}
+
 // Shows what is on a satellite display. The frame follows the satellite by itself, and
 // cannot be used to change anything
 class MirrorPage {
@@ -1900,70 +1979,88 @@ class MirrorPage {
       return;
     }
     if (page !== this._page) return;
-    const rows = devices.map((device) => {
-      const row = create("div", "item");
-      const text = create("div", "grow", device.title);
-      text.append(create("div", "hint", this._text(device.connected ? "mirror_connected" : "mirror_not_connected")));
-      const button = create("button", "outlined fixed", this._text("mirror"));
-      button.setAttribute("aria-label", `${this._text("mirror")}: ${device.title}`);
-      button.addEventListener("click", () => this._start(device));
-      row.append(text, button);
-      return row;
-    });
-    if (!rows.length) rows.push(create("div", "notice", this._text("mirror_none")));
-    page.replaceChildren(create("h2", "", this._text("mirror_title")), create("div", "intro", this._text("mirror_intro")), ...rows);
+    const voice = this._panel._entries.find((entry) => entry.entry_id === this._chosen && entry.preview === "voice");
+    const device = devices.find(({ entry_id: entryId }) => entryId === this._chosen);
+    if (voice) this._startVoice(voice);
+    else if (device) this._start(device);
+    // The satellite was removed
+    else this._panel._openPage("welcome");
+  }
+
+  // Sets the satellite that is shown when the page is opened
+  choose(entryId) {
+    this._chosen = entryId;
   }
 
   _start(device) {
     const bar = create("div", "mirror-bar");
     const stop = create("button", "outlined", this._text("mirror_stop"));
-    stop.addEventListener("click", () => this._panel._render());
+    stop.addEventListener("click", () => this._panel._openPage("welcome"));
     bar.append(create("span", "", this._text("mirroring", { name: device.title })), stop);
-    const status = create("div", "warning");
-    status.setAttribute("role", "status");
-
-    const box = create("div");
-    const screen = create("div", "mirror-screen");
-    const frame = createMirrorFrame(device);
-    frame.title = this._text("mirroring", { name: device.title });
-    frame.inert = true;
-    frame.allow = "autoplay 'none'; camera 'none'; microphone 'none'";
-    frame.src = device.path || "/view-assist";
-    screen.append(frame);
-    box.append(screen);
-
-    let size;
-    const fit = () => {
-      const { width, height } = size;
-      const scale = Math.min(box.clientWidth / width, (window.innerHeight * 0.7) / height);
-      frame.style.width = `${width}px`;
-      frame.style.height = `${height}px`;
-      frame.style.transform = `scale(${scale})`;
-      screen.style.width = `${width * scale}px`;
-      screen.style.height = `${height * scale}px`;
-    };
-    const update = ({ connected, screen: known }) => {
-      size = known ?? MIRROR_SIZE;
-      status.hidden = connected;
-      status.textContent = connected ? "" : this._text("mirror_lost", { name: device.title });
-      screen.classList.toggle("lost", !connected);
-      fit();
-    };
-    const listener = ({ source, origin, data }) => {
-      if (source === frame.contentWindow && origin === window.location.origin && data?.type === "view-assist-mirror") update(data);
-    };
-    window.addEventListener("message", listener);
-    const observer = new ResizeObserver(fit);
-
-    this._page.replaceChildren(bar, status, box, create("div", "hint", this._text("mirror_hint")));
-    update(device);
-    observer.observe(box);
-    this._stop = () => {
-      window.removeEventListener("message", listener);
-      observer.disconnect();
-      frame.remove();
-    };
+    const { elements, stop: stopScreen } = createMirrorScreen(this._panel, device, 0.7);
+    this._page.replaceChildren(bar, ...elements, this._createCommand(device, DISPLAY_EXAMPLES));
+    this._stop = stopScreen;
     stop.focus();
+  }
+
+  _startVoice(entry) {
+    const bar = create("div", "mirror-bar");
+    const done = create("button", "outlined", this._text("command_done"));
+    done.addEventListener("click", () => this._panel._openPage("welcome"));
+    bar.append(create("span", "", this._text("command_trying", { name: entry.title })), done);
+    const speaker = create("div", "speaker");
+    speaker.innerHTML = VOICE_DEVICE;
+    this._page.replaceChildren(bar, speaker, this._createCommand(entry, VOICE_EXAMPLES));
+    done.focus();
+  }
+
+  // Runs commands on the satellite as if they were said to it
+  _createCommand({ entry_id: entryId, title }, examples) {
+    const section = create("section", "command");
+    const reply = create("p", "reply");
+    reply.setAttribute("aria-live", "polite");
+    const input = create("input");
+    input.setAttribute("aria-label", this._text("command_type"));
+    input.placeholder = this._text("command_type");
+    const send = create("button", "primary fixed", this._text("command_send"));
+    const chips = examples.map((example) => {
+      const phrase = this._text(`command_${example}`);
+      const button = create("button", "outlined", phrase);
+      button.type = "button";
+      button.addEventListener("click", () => run(phrase));
+      return button;
+    });
+
+    const show = (text, failed = false) => {
+      reply.textContent = text;
+      reply.classList.toggle("failed", failed);
+    };
+    const run = async (command) => {
+      const buttons = [send, ...chips];
+      buttons.forEach((button) => (button.disabled = true));
+      show(this._text("command_running", { command }));
+      try {
+        const result = await this._panel._call({ type: `${DOMAIN}/settings/run_command`, entry_id: entryId, command });
+        const fallback = this._text(result.worked ? "command_worked" : "command_failed");
+        show(`“${command}”: ${result.reply || fallback}`, !result.worked);
+      } catch (err) {
+        console.error("View Assist command:", err);
+        show(err.code === "not_connected" ? this._text("test_not_connected", { satellite: title }) : this._text("command_failed"), true);
+      }
+      buttons.forEach((button) => (button.disabled = false));
+    };
+
+    const form = create("form", "line");
+    form.append(input, send);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const command = input.value.trim();
+      if (command && !send.disabled) run(command);
+    });
+    const list = create("div", "examples");
+    list.append(...chips);
+    section.append(create("h3", "", this._text("command_title")), create("div", "hint", this._text("command_intro", { name: title })), list, form, reply);
+    return section;
   }
 
   stop() {
@@ -3230,7 +3327,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._drafts = {};
     this._errors = {};
     this._selectors = [];
-    this._screenshots = {};
+    // Ends the live screens on the page that is shown
+    this._stops = [];
     this._tab = "display";
     // The welcome page or a voice settings page; undefined while an entry is shown
     this._page = "welcome";
@@ -3348,6 +3446,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
     if (!tabs.includes(this._tab)) this._tab = tabs[0];
 
     this._mirror.stop();
+    this._stops.forEach((stop) => stop());
+    this._stops = [];
     this._nav = create("nav", "card");
     this._renderNav();
 
@@ -3401,21 +3501,146 @@ class ViewAssistSettingsPanel extends HTMLElement {
     main.classList.add("welcome");
     const hero = create("div", "hero");
     hero.innerHTML = LOGO;
-    hero.append(create("h2", "", "View Assist"), create("p", "", this._text("tagline")));
+    hero.append(create("h2", "", this._text("notice_title")), create("p", "", this._text("welcome_intro")));
 
-    const about = create("div", "about");
-    about.append(create("p", "", this._text("welcome_intro")));
-    [
-      ["mdi:tablet", "device_settings"],
-      ["mdi:microphone", "voice_settings"],
-    ].forEach(([icon, key]) => {
-      const section = create("section");
-      const text = create("div");
-      text.append(create("h3", "", this._text(key)), create("p", "", this._text(`${key}_intro`)));
-      section.append(createIcon(icon), text);
-      about.append(section);
-    });
+    const satellites = this._entries.filter((entry) => !entry.is_master);
+    const devices = create("div", "devices");
+    const tiles = new Map(satellites.map((entry) => [entry.entry_id, this._createSatellite(entry)]));
+    devices.append(...[...tiles.values()].map(({ tile }) => tile));
+    const columns = create("div", "columns");
+    columns.append(
+      this._createSection("add_satellite", "welcome_add", this._createButton(this._text("add_satellite"), () => this._addSatellite())),
+      this._createSection("plugins", "welcome_plugins", this._createButton(this._text("plugins_open"), () => this._openPage("plugins")))
+    );
+    const about = create("div", "about mockup");
+    about.append(
+      create("h3", "", this._text("your_devices")),
+      satellites.length ? devices : create("p", "hint", this._text("no_devices")),
+      columns,
+      this._createDeveloper()
+    );
     main.append(hero, about);
+    this._showScreens(devices, tiles);
+  }
+
+  _createSection(title, text, ...buttons) {
+    const section = create("section");
+    const links = create("div", "links");
+    links.append(...buttons);
+    section.append(create("h3", "", this._text(title)), create("p", "", this._text(text)), links);
+    return section;
+  }
+
+  // Each screen is a page of Home Assistant, so it is only loaded once it is in view
+  async _showScreens(list, tiles) {
+    let devices;
+    try {
+      ({ devices } = await this._call({ type: `${DOMAIN}/mirror/devices` }));
+    } catch (err) {
+      console.error("View Assist mirror:", err);
+      return;
+    }
+    // The user may have moved to another page by now
+    if (!list.isConnected) return;
+    const waiting = new Map();
+    const observer = new IntersectionObserver((changes) => {
+      changes.filter(({ isIntersecting }) => isIntersecting).forEach(({ target }) => {
+        observer.unobserve(target);
+        const { device, state } = waiting.get(target);
+        const { box, stop } = createMirrorScreen(this, device, undefined, (connected) => {
+          state.textContent = this._text(connected ? "has_display" : "mirror_not_connected");
+        });
+        target.replaceWith(box);
+        this._stops.push(stop);
+      });
+    });
+    this._stops.push(() => observer.disconnect());
+    devices.forEach((device) => {
+      const { screen, state } = tiles.get(device.entry_id) ?? {};
+      if (!screen) return;
+      waiting.set(screen, { device, state });
+      observer.observe(screen);
+    });
+  }
+
+  _createButton(text, onClick) {
+    const button = create("button", "outlined", text);
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  _createSatellite(entry) {
+    const isVoice = entry.preview === "voice";
+    const openSettings = () => this._openEntry(entry);
+    const openMirror = () => {
+      this._mirror.choose(entry.entry_id);
+      this._openPage("mirror");
+    };
+    const tile = create("div", "device");
+    const bezel = create("div", isVoice ? "bezel voice" : "bezel");
+    const screen = isVoice ? undefined : create("div", "waiting");
+    if (isVoice) bezel.innerHTML = VOICE_DEVICE;
+    else bezel.append(screen);
+    // The same as the first button below, so it is left out for the keyboard and screen readers
+    const cover = create("button", "cover");
+    cover.tabIndex = -1;
+    cover.setAttribute("aria-hidden", "true");
+    cover.addEventListener("click", openMirror);
+    bezel.append(cover);
+
+    const line = create("div", "line");
+    line.append(create("span", "grow name", entry.title));
+    const addLink = (key, onClick) => {
+      const button = create("button", "link fixed", this._text(key));
+      button.setAttribute("aria-label", `${this._text(key)}: ${entry.title}`);
+      button.addEventListener("click", onClick);
+      line.append(button);
+    };
+    addLink(isVoice ? "command_try" : "mirror", openMirror);
+    addLink("device_open", openSettings);
+    const state = create("div", "hint", this._text(isVoice ? "voice_only" : "has_display"));
+    tile.append(bezel, line, state);
+    return { tile, screen, state };
+  }
+
+  // The dashboard is only opened from here on a computer, so its notice is not needed there
+  _createDeveloper() {
+    const buttons = [
+      this._createButton(this._text("developer_open"), () => {
+        localStorage.setItem(DEVELOPER_KEY, "true");
+        navigate(DASHBOARD_PATH);
+      }),
+    ];
+    if (localStorage.getItem(DEVELOPER_KEY)) {
+      const reset = this._createButton(this._text("developer_reset"), () => {
+        localStorage.removeItem(DEVELOPER_KEY);
+        reset.remove();
+      });
+      buttons.push(reset);
+    }
+    const columns = create("div", "columns");
+    columns.append(this._createSection("developer", "developer_intro", ...buttons));
+    return columns;
+  }
+
+  _openPage(page) {
+    this._page = page;
+    const isAsking = page === "plugins" && this._plugins.isDirty;
+    if (page === "plugins" && !isAsking) this._plugins.forget();
+    this._render();
+    if (isAsking) this._plugins.leave();
+  }
+
+  _openEntry(entry) {
+    this._page = undefined;
+    this._entryId = entry.entry_id;
+    // Master has no device tab, so it opens on its first tab
+    this._tab = "device";
+    this._render();
+  }
+
+  _addSatellite() {
+    navigate(`/config/integrations/integration/${DOMAIN}`);
   }
 
   _title(entry) {
@@ -3432,43 +3657,27 @@ class ViewAssistSettingsPanel extends HTMLElement {
         dot.title = this._text("unsaved");
         button.append(dot);
       }
-      button.addEventListener("click", () => {
-        this._page = undefined;
-        this._entryId = entry.entry_id;
-        // Master has no device tab, so it opens on its first tab
-        this._tab = "device";
-        delete this._screenshots[entry.entry_id];
-        this._render();
-      });
+      button.addEventListener("click", () => this._openEntry(entry));
       return button;
     });
     const add = create("button");
     add.append(createIcon("mdi:plus"), create("span", "", this._text("add_satellite")));
-    add.addEventListener("click", () => {
-      history.pushState(null, "", `/config/integrations/integration/${DOMAIN}`);
-      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
-    });
-    const [welcome, mirror, ...voicePages] = [
+    add.addEventListener("click", () => this._addSatellite());
+    const [welcome, ...voicePages] = [
       ["welcome", "mdi:home-outline", this._text("welcome")],
-      ["mirror", "mdi:monitor-eye", this._text("mirror_title")],
       ["enabled", "mdi:toggle-switch-outline", this._text("intents")],
       ["plugins", "mdi:puzzle-outline", this._text("plugins")],
     ].map(([page, icon, text]) => {
       const button = create("button");
-      button.setAttribute("aria-pressed", this._page === page);
+      // A device that is shown large was opened from the welcome page
+      button.setAttribute("aria-pressed", this._page === page || (page === "welcome" && this._page === "mirror"));
       button.append(createIcon(icon), create("span", "", text));
-      button.addEventListener("click", () => {
-        this._page = page;
-        const isAsking = page === "plugins" && this._plugins.isDirty;
-        if (page === "plugins" && !isAsking) this._plugins.forget();
-        this._render();
-        if (isAsking) this._plugins.leave();
-      });
+      button.addEventListener("click", () => this._openPage(page));
       return button;
     });
     const separator = (key) => create("div", "separator", this._text(key));
     this._nav.replaceChildren(
-      welcome, separator("device_settings"), ...buttons, add, mirror, separator("voice_settings"), ...voicePages
+      welcome, separator("device_settings"), ...buttons, add, separator("voice_settings"), ...voicePages
     );
   }
 
@@ -3478,62 +3687,29 @@ class ViewAssistSettingsPanel extends HTMLElement {
       preview.innerHTML = VOICE_DEVICE;
       return preview;
     }
-    if (entry.preview === "no_screenshot") {
-      preview.append(create("div", "empty", this._text("no_screenshot")));
-      return preview;
-    }
-
-    const picture = create("div");
-    const caption = create("div", "caption");
-    const text = create("span", "hint");
-    text.setAttribute("aria-live", "polite");
-    const refresh = create("button", "", this._text("refresh"));
-    caption.append(text, refresh);
-    preview.append(picture, caption);
-
-    const show = () => {
-      const shot = this._screenshots[entry.entry_id];
-      if (shot.image) {
-        const image = create("img", shot.loading ? "stale" : "");
-        image.src = `data:image/png;base64,${shot.image}`;
-        image.alt = `${this._text("screenshot")}: ${entry.title}`;
-        picture.className = "";
-        picture.replaceChildren(image);
-      } else {
-        picture.className = "empty";
-        picture.textContent = this._text(shot.loading ? "taking_screenshot" : "screenshot_failed");
-      }
-      const time = shot.time?.toLocaleTimeString(this._hass.locale?.language);
-      if (shot.image && shot.loading) text.textContent = this._text("taking_screenshot");
-      else if (shot.image && shot.failed) text.textContent = `${this._text("screenshot_failed")} (${time})`;
-      else text.textContent = shot.image ? `${this._text("screenshot")}: ${time}` : "";
-      refresh.disabled = shot.loading;
-    };
-    refresh.addEventListener("click", () => this._takeScreenshot(entry.entry_id));
-
-    this._showScreenshot = { entryId: entry.entry_id, show };
-    if (this._screenshots[entry.entry_id]) show();
-    else this._takeScreenshot(entry.entry_id);
+    preview.classList.add("mockup");
+    preview.append(create("div", "notice", "…"));
+    this._showMirror(entry, preview);
     return preview;
   }
 
-  async _takeScreenshot(entryId) {
-    const shot = { ...this._screenshots[entryId], loading: true, failed: false };
-    this._screenshots[entryId] = shot;
-    // The user may have moved to another satellite by the time the screenshot arrives
-    const update = () => {
-      if (this._showScreenshot?.entryId === entryId && this._screenshots[entryId] === shot) this._showScreenshot.show();
-    };
-    update();
+  async _showMirror(entry, preview) {
+    let device;
     try {
-      const { image } = await this._hass.callWS({ type: `${DOMAIN}/settings/screenshot`, entry_id: entryId });
-      shot.image = image;
-      shot.time = new Date();
-    } catch {
-      shot.failed = true;
+      const { devices } = await this._call({ type: `${DOMAIN}/mirror/devices` });
+      device = devices.find(({ entry_id: entryId }) => entryId === entry.entry_id);
+    } catch (err) {
+      console.error("View Assist mirror:", err);
     }
-    shot.loading = false;
-    update();
+    // The user may have moved to another page by now
+    if (!preview.isConnected) return;
+    if (!device) {
+      preview.replaceChildren(create("div", "notice", this._text("load_failed")));
+      return;
+    }
+    const { elements, stop } = createMirrorScreen(this, device, 0.5);
+    preview.replaceChildren(...elements);
+    this._stops.push(stop);
   }
 
   _renderField(entry, field) {
