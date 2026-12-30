@@ -238,6 +238,32 @@
               "triple_tap_action": "Action to run on a triple tap of the screen",
               "long_press_action": "Action to run on a long press of the screen"
             }
+          },
+          "attract_settings": {
+            "name": "Attract Mode",
+            "description": "Show random screens while a satellite is not being used, like an arcade game. Only for satellites with a display",
+            "data": {
+              "enabled": "Use attract mode",
+              "idle_minutes": "Idle time",
+              "screens": "Screens per round",
+              "screen_seconds": "Time per screen",
+              "start_time": "Active from",
+              "end_time": "Active until",
+              "speak": "Speak the replies",
+              "include_master": "Include the master config list",
+              "items": "What to show"
+            },
+            "data_description": {
+              "enabled": "Paused during music, calls, running timers, hold, do not disturb and night mode",
+              "idle_minutes": "Minutes on the home screen without a touch or voice command before a round starts, and between rounds",
+              "screens": "How many screens to show before returning to the home screen. Each one is shown once per round at most",
+              "screen_seconds": "Seconds to show each screen",
+              "start_time": "Leave empty to start at midnight",
+              "end_time": "Leave empty to go on until midnight. May be earlier than the start, to run overnight",
+              "speak": "Only covers spoken replies. A command that plays music or a sound still does so",
+              "include_master": "Show the master config list as well as the items added here. When off, items added here replace it",
+              "items": "Picked at random. Commands really run, so \"turn off the lights\" turns them off. Phrases that View Assist or Home Assistant does not recognise are skipped and never sent to an AI agent"
+            }
           }
         }
       },

@@ -35,12 +35,23 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 from homeassistant.util import slugify
 
 from .assets import AssetClass, AssetsManager
 from .assets.plugins import REQUIRED_PLUGINS, PluginManager, RepositoryManager
 from .const import (
+    CONF_ATTRACT_ENABLED,
+    CONF_ATTRACT_END_TIME,
+    CONF_ATTRACT_IDLE_MINUTES,
+    CONF_ATTRACT_INCLUDE_MASTER,
+    CONF_ATTRACT_ITEMS,
+    CONF_ATTRACT_SCREEN_SECONDS,
+    CONF_ATTRACT_SCREENS,
+    CONF_ATTRACT_SETTINGS,
+    CONF_ATTRACT_SPEAK,
+    CONF_ATTRACT_START_TIME,
     CONF_ASSIST_PROMPT,
     CONF_BACKGROUND,
     CONF_BACKGROUND_MODE,
@@ -419,6 +430,9 @@ async def get_dashboard_options_schema(
     schema[vol.Required(CONF_TAP_ACTIONS)] = section(
         vol.Schema(TAP_ACTIONS), options=SectionConfig(collapsed=True)
     )
+    schema[vol.Required(CONF_ATTRACT_SETTINGS)] = section(
+        get_attract_options_schema(is_master), options=SectionConfig(collapsed=True)
+    )
     return vol.Schema(schema)
 
 
@@ -669,6 +683,47 @@ def get_menu_options_schema(is_master: bool) -> vol.Schema:
     return vol.Schema(
         {vol.Optional(CONF_MENU_INCLUDE_MASTER, default=False): BooleanSelector()}
     ).extend(MENU_ITEMS_SCHEMA.schema)
+
+
+def get_attract_options_schema(is_master: bool) -> vol.Schema:
+    """Return schema for attract mode."""
+
+    def number(minimum: int, maximum: int, unit: str | None = None) -> NumberSelector:
+        config = NumberSelectorConfig(
+            min=minimum, max=maximum, step=1, mode=NumberSelectorMode.BOX
+        )
+        if unit:
+            config["unit_of_measurement"] = unit
+        return NumberSelector(config)
+
+    include_master = (
+        {}
+        if is_master
+        else {vol.Optional(CONF_ATTRACT_INCLUDE_MASTER): BooleanSelector()}
+    )
+    return vol.Schema(
+        {
+            vol.Optional(CONF_ATTRACT_ENABLED): BooleanSelector(),
+            vol.Optional(CONF_ATTRACT_IDLE_MINUTES): number(1, 1440, "min"),
+            vol.Optional(CONF_ATTRACT_SCREENS): number(1, 50),
+            vol.Optional(CONF_ATTRACT_SCREEN_SECONDS): number(5, 3600, "s"),
+            vol.Optional(CONF_ATTRACT_START_TIME): TimeSelector(),
+            vol.Optional(CONF_ATTRACT_END_TIME): TimeSelector(),
+            vol.Optional(CONF_ATTRACT_SPEAK): BooleanSelector(),
+            **include_master,
+            vol.Optional(CONF_ATTRACT_ITEMS): ObjectSelector(
+                ObjectSelectorConfig(
+                    multiple=True,
+                    label_field="name",
+                    translation_key="attract_items_selector",
+                    fields={
+                        "name": {"required": True, "selector": {"text": {}}},
+                        "action": {"selector": {"action": {}}},
+                    },
+                )
+            ),
+        }
+    )
 
 
 def get_developer_options_schema(

@@ -121,6 +121,10 @@ class TimerManager:
         """Start a command as if it was said to one or more satellites."""
         self._handler.simulate_voice_command(*args, **kwargs)
 
+    async def async_run_local_command(self, *args, **kwargs) -> bool:
+        """Run a command on a satellite without passing it on to an AI agent."""
+        return await self._handler.async_run_local_command(*args, **kwargs)
+
     async def cancel_timer(self, *args, **kwargs):
         """Cancel an existing timer."""
         return await self._handler.cancel_timer(*args, **kwargs)

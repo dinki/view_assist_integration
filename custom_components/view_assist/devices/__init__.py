@@ -22,6 +22,7 @@ from ..typed import (  # noqa: TID252
     VAEvent,
     VAEventType,
 )
+from .attract import AttractManager
 from .background import BackgroundImageManager
 from .display import DisplayManager
 from .entity_listeners import EntityListeners
@@ -45,6 +46,7 @@ VIEW_DEVICE_MODULES = [
     MenuManager,
     BackgroundImageManager,
     DisplayManager,
+    AttractManager,
 ]
 
 

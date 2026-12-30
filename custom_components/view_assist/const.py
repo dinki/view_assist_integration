@@ -205,6 +205,17 @@ CONF_LONG_PRESS_ACTION = "long_press_action"
 TAP_ACTION_BUILT_IN = "built_in"
 TAP_ACTION_CUSTOM = "custom"
 
+CONF_ATTRACT_SETTINGS = "attract_settings"
+CONF_ATTRACT_ENABLED = "enabled"
+CONF_ATTRACT_IDLE_MINUTES = "idle_minutes"
+CONF_ATTRACT_SCREENS = "screens"
+CONF_ATTRACT_SCREEN_SECONDS = "screen_seconds"
+CONF_ATTRACT_START_TIME = "start_time"
+CONF_ATTRACT_END_TIME = "end_time"
+CONF_ATTRACT_SPEAK = "speak"
+CONF_ATTRACT_INCLUDE_MASTER = "include_master"
+CONF_ATTRACT_ITEMS = "items"
+
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_VIEW_TIMEOUT = "view_timeout"
 CONF_DO_NOT_DISTURB = "do_not_disturb"
@@ -267,6 +278,14 @@ DEFAULT_VALUES = {
         CONF_SINGLE_TAP_ACTION: VATapAction.HOLD,
         CONF_DOUBLE_TAP_ACTION: VATapAction.UNHOLD,
         CONF_LONG_PRESS_ACTION: VATapAction.TOGGLE_MUTE,
+    },
+    CONF_ATTRACT_SETTINGS: {
+        CONF_ATTRACT_ENABLED: False,
+        CONF_ATTRACT_IDLE_MINUTES: 10,
+        CONF_ATTRACT_SCREENS: 3,
+        CONF_ATTRACT_SCREEN_SECONDS: 20,
+        CONF_ATTRACT_SPEAK: False,
+        CONF_ATTRACT_ITEMS: [],
     },
     # Default options
     CONF_WEATHER_ENTITY: "weather.home",

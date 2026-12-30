@@ -184,6 +184,32 @@
               "screen_mode": "Prikaži ili sakrij zaglavlje i bočni meni",
               "cycle_views": "Lista stavki koje će se prikazivati u ciklus režimu"
             }
+          },
+          "attract_settings": {
+            "name": "Režim privlačenja",
+            "description": "Prikazuje nasumične ekrane dok se satelit ne koristi, kao arkadna igra. Samo za satelite sa ekranom",
+            "data": {
+              "enabled": "Koristi režim privlačenja",
+              "idle_minutes": "Vreme mirovanja",
+              "screens": "Ekrana po krugu",
+              "screen_seconds": "Vreme po ekranu",
+              "start_time": "Aktivno od",
+              "end_time": "Aktivno do",
+              "speak": "Izgovaraj odgovore",
+              "include_master": "Uključi listu glavne konfiguracije",
+              "items": "Šta se prikazuje"
+            },
+            "data_description": {
+              "enabled": "Pauzira se tokom muzike, poziva, aktivnih tajmera, zadržavanja, režima ne uznemiravaj i noćnog režima",
+              "idle_minutes": "Minuti na početnom ekranu bez dodira ili glasovne komande pre početka kruga, i između krugova",
+              "screens": "Koliko ekrana se prikazuje pre povratka na početni ekran. Svaki najviše jednom po krugu",
+              "screen_seconds": "Broj sekundi prikaza svakog ekrana",
+              "start_time": "Ostavite prazno za početak u ponoć",
+              "end_time": "Ostavite prazno za rad do ponoći. Može biti pre početka, za rad preko noći",
+              "speak": "Odnosi se samo na izgovorene odgovore. Komanda koja pušta muziku ili zvuk to i dalje radi",
+              "include_master": "Prikazuje listu glavne konfiguracije uz stavke dodate ovde. Kada je isključeno, stavke dodate ovde je zamenjuju",
+              "items": "Bira se nasumično. Komande se zaista izvršavaju, pa \"ugasi svetla\" gasi svetla. Neprepoznate rečenice se preskaču i nikada se ne šalju AI agentu"
+            }
           }
         }
       },
