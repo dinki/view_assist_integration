@@ -155,3 +155,9 @@ responses:
         {% else %}
           There are {{ count }} events on {{ name }}{{ period }}. {{ list }}.
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  calendar:
+    name: "Calendar"
+    example: "what is on my calendar today"

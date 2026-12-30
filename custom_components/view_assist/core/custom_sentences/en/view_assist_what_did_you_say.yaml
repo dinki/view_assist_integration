@@ -37,3 +37,9 @@ responses:
         {%- else -%}
         {{ nothing_said }}
         {%- endif -%}
+
+# Shown in the View Assist settings
+text:
+  what_did_you_say:
+    name: "What did you say"
+    example: "what did you say"

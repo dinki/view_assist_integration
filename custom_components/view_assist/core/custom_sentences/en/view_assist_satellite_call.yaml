@@ -70,3 +70,9 @@ responses:
         {% else %}
             Call ended.
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  satellite_call:
+    name: "Satellite calls"
+    example: "drop in on the kitchen"

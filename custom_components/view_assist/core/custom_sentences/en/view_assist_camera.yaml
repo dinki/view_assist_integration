@@ -39,3 +39,9 @@ responses:
         {% endif %}
     ViewAssistCancelCamera:
       default: OK
+
+# Shown in the View Assist settings
+text:
+  camera:
+    name: "Cameras"
+    example: "show me the kitchen camera"

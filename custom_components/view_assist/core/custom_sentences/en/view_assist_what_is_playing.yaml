@@ -38,3 +38,9 @@ responses:
         {#- TRANSLATE: nothing is playing. -#}
         Nothing is playing right now.
         {%- endif -%}
+
+# Shown in the View Assist settings
+text:
+  what_is_playing:
+    name: "What is playing"
+    example: "what song is playing"

@@ -241,5 +241,8 @@ responses:
           {% endif %}
         {% endif %}
 
-
-
+# Shown in the View Assist settings
+text:
+  timer:
+    name: "Timers, alarms and reminders"
+    example: "set a timer for 10 minutes"

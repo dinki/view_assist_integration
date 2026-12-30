@@ -65,3 +65,9 @@ responses:
         {% else %}
             I have sent your message to all areas.
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  broadcast:
+    name: "Broadcast"
+    example: "broadcast dinner is ready"

@@ -79,7 +79,7 @@ def is_first_instance(
 
     Optional to return if first config entry for instance with type of view_audio
     """
-    accepted_types = DISPLAY_DEVICE_TYPES
+    accepted_types = [*DISPLAY_DEVICE_TYPES]
     if not display_instance_only:
         accepted_types.append(VAType.AUDIO_ONLY)
 

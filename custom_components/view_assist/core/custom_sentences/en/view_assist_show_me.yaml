@@ -27,3 +27,9 @@ responses:
         {% else %}
             OK
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  show_me:
+    name: "Show me"
+    example: "show me the shopping list"

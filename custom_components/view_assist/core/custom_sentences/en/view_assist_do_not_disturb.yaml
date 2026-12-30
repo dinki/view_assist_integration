@@ -32,3 +32,9 @@ responses:
         {% set dnd_setting = slots.dnd_setting if slots.dnd_setting is defined else none %}
 
         "Do not disturb set to {{dnd_setting}}."
+
+# Shown in the View Assist settings
+text:
+  do_not_disturb:
+    name: "Do not disturb"
+    example: "enable do not disturb"

@@ -30,6 +30,7 @@ GITHUB_DEV_BRANCH = "dev"
 GITHUB_TOKEN_FILE = "github.token"
 DASHBOARD_VIEWS_GITHUB_PATH = "View Assist dashboard and views"
 BLUEPRINT_GITHUB_PATH = "View_Assist_custom_sentences"
+PLUGINS_GITHUB_PATH = "View_Assist_plugins"
 VIEWS_DIR = "views"
 COMMUNITY_VIEWS_DIR = "community_contributions"
 DASHBOARD_DIR = "dashboard"
@@ -234,6 +235,10 @@ CONF_EXPERIMENTAL_OPTIONS = "experimental_options"
 CONF_ENABLE_INTENT_OVERRIDES = "enable_intent_overrides"
 CONF_INSTALL_CUSTOM_SENTENCES = "install_custom_sentences"
 CONF_USE_LLM_FOR_TIMER_ENHANCEMENT = "use_llm_for_timer_enhancement"
+
+# Voice settings of the side panel
+CONF_DISABLED_INTENTS = "disabled_intents"
+CONF_INTENT_VARIABLES = "intent_variables"
 
 # Legacy
 CONF_MIC_TYPE = "mic_type"
