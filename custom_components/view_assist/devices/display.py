@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from ..const import DEVICES, DOMAIN, VAMode  # noqa: TID252
 from ..helpers import get_mute_switch_entity_id  # noqa: TID252
 from ..typed import VAConfigEntry, VAEvent, VAEventType, VATapAction  # noqa: TID252
+from .alarm import AlarmManager
 from .base import DeviceModule
 from .navigation import NavigationManager
 from .status import StatusManager
@@ -197,6 +198,9 @@ class DisplayManager(DeviceModule):
     async def _handle_screen_tap_action(self, event: VAEvent) -> None:
         """Run the configured action for a screen tap."""
         if event.event_name != VAEventType.SCREEN_TAP:
+            return
+
+        if (am := AlarmManager.get(self._hass, self._config)) and am.uses_tap:
             return
 
         action = event.payload.get("action")

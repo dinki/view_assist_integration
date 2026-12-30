@@ -22,6 +22,7 @@ from ..typed import (  # noqa: TID252
     VAEvent,
     VAEventType,
 )
+from .alarm import AlarmManager
 from .attract import AttractManager
 from .background import BackgroundImageManager
 from .display import DisplayManager
@@ -40,6 +41,7 @@ ALL_DEVICE_MODULES = [
     EntityListeners,
     NavigationManager,  # Added here to prevent error when navigation is called from non-display devices (e.g. mic) without error see issue #414 on View-Assist repo
     DeviceIntentsHandler,
+    AlarmManager,
 ]
 
 VIEW_DEVICE_MODULES = [

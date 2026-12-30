@@ -1,7 +1,4 @@
 language: "en"
-expansion_rules:
-  show: "(show|display)"
-  show_me: "<show> [me]"
 lists:
   device:
     wildcard: true

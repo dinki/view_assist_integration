@@ -331,6 +331,18 @@ def get_night_mode_switch_entity_id(
     hass: HomeAssistant, mic_entity_id: str
 ) -> str | None:
     """Get the VACA night mode switch entity id relating to the mic entity."""
+    return _get_vaca_switch_entity_id(hass, mic_entity_id, "night_mode")
+
+
+def get_alarm_switch_entity_id(hass: HomeAssistant, mic_entity_id: str) -> str | None:
+    """Get the VACA alarm switch entity id relating to the mic entity."""
+    return _get_vaca_switch_entity_id(hass, mic_entity_id, "alarm")
+
+
+def _get_vaca_switch_entity_id(
+    hass: HomeAssistant, mic_entity_id: str, key: str
+) -> str | None:
+    """Get the entity id of a VACA switch relating to the mic entity."""
     entity_registry = er.async_get(hass)
     if (mic_entity := entity_registry.async_get(mic_entity_id)) and (
         mic_entity.platform == VACA_DOMAIN
@@ -341,7 +353,7 @@ def get_night_mode_switch_entity_id(
             if (
                 entity.domain == "switch"
                 and entity.platform == VACA_DOMAIN
-                and (entity.unique_id or "").endswith("-night_mode")
+                and (entity.unique_id or "").endswith(f"-{key}")
             ):
                 return entity.entity_id
     return None
