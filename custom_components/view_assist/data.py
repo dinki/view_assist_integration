@@ -11,11 +11,13 @@ from .const import (
     CONF_ATTRACT_SETTINGS,
     CONF_BACKGROUND_SETTINGS,
     CONF_DISPLAY_SETTINGS,
+    CONF_INTENT_VARIABLES,
     CONF_MENU,
     CONF_TAP_ACTIONS,
     CONF_VIEW_PARAMETERS,
     DEFAULT_VALUES,
     DOMAIN,
+    PREDEFINED_INTENT_VARIABLES,
     PREDEFINED_VIEW_PARAMETERS,
 )
 from .helpers import ensure_list, get_key, get_master_config_entry
@@ -55,6 +57,15 @@ def _build_view_parameters(
     if device_parameters and not include_master:
         master = {key: master[key] for key in predefined}
     return master | _view_parameters_to_dict(device_parameters)
+
+
+def _build_intent_variables(*sources: dict[str, list[dict]]) -> dict[str, dict]:
+    """Return the variables of each intent. A later source replaces an earlier one."""
+    variables: dict[str, dict] = {}
+    for source in sources:
+        for key, parameters in source.items():
+            variables.setdefault(key, {}).update(_view_parameters_to_dict(parameters))
+    return variables
 
 
 def set_runtime_data_for_config(  # noqa: C901
@@ -200,6 +211,12 @@ def set_runtime_data_for_config(  # noqa: C901
         master_config_options.get(CONF_VIEW_PARAMETERS, []),
         [] if is_master else config_entry.options.get(CONF_VIEW_PARAMETERS, []),
         r.dashboard.view_parameters_include_master,
+    )
+
+    r.intent_variables = _build_intent_variables(
+        PREDEFINED_INTENT_VARIABLES,
+        master_config_options.get(CONF_INTENT_VARIABLES, {}),
+        {} if is_master else config_entry.options.get(CONF_INTENT_VARIABLES, {}),
     )
 
     # Default options - doesn't yet handle sections

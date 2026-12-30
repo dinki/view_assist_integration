@@ -269,6 +269,8 @@ class MasterConfigRuntimeData:
         self.default: DefaultConfig = DefaultConfig()
         self.developer_settings: DeveloperConfig = DeveloperConfig()
         self.experimental: ExperimentalConfig = ExperimentalConfig()
+        # Variable values by name, for each intent feature
+        self.intent_variables: dict[str, dict[str, Any]] = {}
         # Extra data for holding key/value pairs passed in by set_state service call
         self.extra_data: dict[str, Any] = {}
 
@@ -283,6 +285,8 @@ class DeviceRuntimeData:
         self.default: DefaultConfig = DefaultConfig()
         self.runtime_config_overrides: RuntimeConfigOverrides = RuntimeConfigOverrides()
 
+        # Variable values by name, for each intent feature
+        self.intent_variables: dict[str, dict[str, Any]] = {}
         # Extra data for holding key/value pairs passed in by set_state service call
         self.extra_data: dict[str, Any] = {}
 

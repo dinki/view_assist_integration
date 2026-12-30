@@ -80,7 +80,11 @@ PREDEFINED_VIEW_PARAMETERS = [
             "https://moxie.foxnews.com/google-publisher/latest.xml",
         ],
     },
+    {"name": "Weather Show Hourly Forecast", "value": False},
 ]
+
+# The same for the intents, by the key of the intent feature, such as "weather"
+PREDEFINED_INTENT_VARIABLES: dict[str, list[dict]] = {}
 
 # Keys in the temporary memory of a device
 LAST_READ_LIST = "last_read_list"

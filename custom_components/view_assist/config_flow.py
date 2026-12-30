@@ -570,6 +570,7 @@ CONF_VIEW_PARAMETER_VALUE = "value"
 
 # The object selector dialog shows these keys as the choice labels
 VIEW_PARAMETER_TEXT = "Text"
+VIEW_PARAMETER_SWITCH = "On/off"
 VIEW_PARAMETER_ENTITY = "Entity"
 VIEW_PARAMETER_LIST = "List"
 VIEW_PARAMETER_PAIRS = "Key/value"
@@ -593,6 +594,9 @@ VIEW_PARAMETERS_SCHEMA = vol.Schema(
                             "choose": {
                                 "choices": {
                                     VIEW_PARAMETER_TEXT: {"selector": {"text": {}}},
+                                    VIEW_PARAMETER_SWITCH: {
+                                        "selector": {"boolean": {}}
+                                    },
                                     VIEW_PARAMETER_ENTITY: {"selector": {"entity": {}}},
                                     VIEW_PARAMETER_LIST: {
                                         "selector": {"text": {"multiple": True}}
@@ -653,6 +657,8 @@ def wrap_view_parameters(
             choice = (
                 VIEW_PARAMETER_ENTITY if hass.states.get(value) else VIEW_PARAMETER_TEXT
             )
+        elif isinstance(value, bool):
+            choice = VIEW_PARAMETER_SWITCH
         elif isinstance(value, list) and all(isinstance(item, str) for item in value):
             choice = VIEW_PARAMETER_LIST
         else:
