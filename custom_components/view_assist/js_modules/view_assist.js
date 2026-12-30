@@ -1,7 +1,8 @@
+import { mirror, reportMirror } from "./mirror.js?v=1.0.32-rc22";
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc20"
+const version = "1.0.32-rc22"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
@@ -433,7 +434,7 @@ class ViewAssist {
 
   async hide_sections() {
     // Hide header and sidebar
-    if (!this.variables.config?.is_mimic) {
+    if (mirror || !this.variables.config?.is_mimic) {
       await this.hide_header(this.variables.config?.hide_header);
       await this.hide_sidebar(this.variables.config?.hide_sidebar);
     }
@@ -478,6 +479,8 @@ class ViewAssist {
       ).then((el) => {
         enabled ? el.style.setProperty("display", "none") : el.style.removeProperty("display")
       });
+      // Cards that fill the screen have already measured it with the header
+      if (mirror) window.dispatchEvent(new Event("resize"));
     } catch (e) {
       clearTimeout(this.hide_header_timeout);
       this.hide_header_timeout = setTimeout(() => {
@@ -641,6 +644,7 @@ class ViewAssist {
           }, 100);
         });
         await this.send_current_path();
+        window.addEventListener("resize", () => this.send_screen_size());
       }
 
       this.register_activity_listener();
@@ -656,6 +660,20 @@ class ViewAssist {
       browser_id: this.variables.browser_id,
       path: window.location.pathname
     });
+  }
+
+  async send_screen_size() {
+    // Lets a mirror have the same layout. Not known to the server until it has restarted after an update
+    try {
+      await this._hass.callWS({
+        type: 'view_assist/set_screen_size',
+        browser_id: this.variables.browser_id,
+        width: Math.round(window.innerWidth),
+        height: Math.round(window.innerHeight)
+      });
+    } catch (e) {
+      console.log("View Assist - Error sending screen size: ", e.message);
+    }
   }
 
   register_activity_listener() {
@@ -721,10 +739,18 @@ class ViewAssist {
 
       // Subscribe to server messages
       const conn = this._hass.connection;
-      conn.subscribeMessage((msg) => this.incoming_message(msg), {
-        type: "view_assist/connect",
-        browser_id: this.variables.browser_id,
-      })
+      if (mirror) {
+        // Subscribed again by the connection-status listener after a lost connection
+        await conn.subscribeMessage((msg) => this.incoming_mirror_message(msg), {
+          type: "view_assist/mirror/connect",
+          entry_id: mirror.entry_id,
+        }, { resubscribe: false });
+      } else {
+        conn.subscribeMessage((msg) => this.incoming_message(msg), {
+          type: "view_assist/connect",
+          browser_id: this.variables.browser_id,
+        })
+      }
 
       // Test connection - this will fail if integration not yet loaded and cause a retry
       const delta = await this._hass.callWS({
@@ -751,6 +777,34 @@ class ViewAssist {
         t.set_time_delta();
       }, 300 * 1000);
     }
+  }
+
+  async incoming_mirror_message({ event, payload }) {
+    // Handle messages about the satellite that this frame mirrors
+    if (event === "navigate") {
+      // The satellite reports its view once it is there, which is when the mirror follows
+      this.mirrored_navigation = payload;
+      return;
+    }
+    if (event === "assist_state_change" || event === "volume_change") {
+      await this.incoming_message({ event, payload });
+      return;
+    }
+
+    const { status, mirror: state } = payload;
+    reportMirror(state);
+    // The satellite is reloading
+    if (!status) return;
+    await this.incoming_message({ event, payload: { ...status, is_mimic: true } });
+    if (event === "registered") this.hide_sections();
+
+    const { path } = state;
+    if (!path || path === this.mirrored_path) return;
+    this.mirrored_path = path;
+    const { path: full_path, variables } = this.mirrored_navigation ?? {};
+    const is_navigated = full_path?.split(/[?#]/)[0] === path;
+    if (is_navigated && variables) this.variables.navigation = variables;
+    this.browser_navigate(is_navigated ? full_path : path);
   }
 
   async incoming_message(msg) {
@@ -788,6 +842,8 @@ class ViewAssist {
         await this.inject_assist_listening_overlay();
 
         if (!payload.is_mimic) {
+          // The server forgets the size when it restarts, so it is sent at each connection
+          this.send_screen_size();
           // On register, go to default page
           this.hide_sections();
           setTimeout(() => this.display_browser_id(), 2000);
@@ -833,14 +889,14 @@ class ViewAssist {
         }
         break;
       case "assist_state_change":
-        if (!is_mimic) {
+        if (mirror || !is_mimic) {
           // Listening hides the volume popup
           volumePopup.setListening(payload["state"] === "listening");
           this.show_assist_listening_overlay(payload["state"], payload["style"])
         }
         break;
       case "volume_change":
-        if (!is_mimic) {
+        if (mirror || !is_mimic) {
           volumePopup.show(payload["volume"]);
         }
         break;
@@ -1069,8 +1125,8 @@ class ViewAssist {
 }
 
 
-// Initialize when core web components are ready, unless embedded in a frame
-if (!in_frame) Promise.all([
+// Initialize when core web components are ready, unless embedded in a frame that is not a mirror
+if (!in_frame || mirror) Promise.all([
   customElements.whenDefined("home-assistant"),
   customElements.whenDefined("hui-view"),
   //customElements.whenDefined("button-card")

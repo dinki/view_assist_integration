@@ -59,7 +59,7 @@ JSMODULES = [
     {
         "name": "View Assist Helper",
         "filename": "view_assist.js",
-        "version": "1.0.32-rc20",
+        "version": "1.0.32-rc22",
     },
     {
         "name": "View Assist Card",

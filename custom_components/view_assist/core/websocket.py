@@ -28,6 +28,7 @@ from ..helpers import (  # noqa: TID252
     get_integration_entries,
 )
 from ..typed import DISPLAY_DEVICE_TYPES, VAConfigEntry, VAEvent, VAEventType  # noqa: TID252
+from .mirror import async_register_mirror_commands
 from .timers import TimerManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -465,3 +466,4 @@ def setup_websocket_commands(hass: HomeAssistant) -> None:
     async_register_command(hass, handle_get_all_instances)
     async_register_command(hass, handle_register_activity)
     async_register_command(hass, handle_screen_tap_action)
+    async_register_mirror_commands(hass)
