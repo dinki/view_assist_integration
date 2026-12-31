@@ -56,6 +56,7 @@ from .const import (
     CONF_BACKGROUND,
     CONF_BACKGROUND_MODE,
     CONF_BACKGROUND_SETTINGS,
+    CONF_CAMERA_TIMEOUT,
     CONF_CARD_MENU,
     CONF_CLOCK_STYLE,
     CONF_CYCLE_VIEWS,
@@ -481,6 +482,15 @@ DEFAULT_OPTIONS_SCHEMA = vol.Schema(
         vol.Optional(CONF_MODE): str,
         vol.Optional(CONF_VIEW_TIMEOUT): NumberSelector(
             NumberSelectorConfig(min=5, max=999, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(CONF_CAMERA_TIMEOUT): NumberSelector(
+            NumberSelectorConfig(
+                min=0,
+                max=3600,
+                step=1,
+                mode=NumberSelectorMode.BOX,
+                unit_of_measurement="seconds",
+            )
         ),
         vol.Optional(CONF_DO_NOT_DISTURB): SelectSelector(
             SelectSelectorConfig(

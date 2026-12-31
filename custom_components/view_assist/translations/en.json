@@ -277,6 +277,7 @@
           "mic_type": "The integration handling microphone input",
           "mode": "Default Mode",
           "view_timeout": "View Timeout",
+          "camera_timeout": "Camera timeout",
           "do_not_disturb": "Enable do not disturb at startup",
           "use_announce": "Disable announce on this device",
           "micunmute": "Unmute microphone on HA start/restart",
@@ -287,6 +288,7 @@
         "data_description": {
           "mode": "The default mode for this satellite device",
           "view_timeout": "The default time out value for this satellite device in seconds before returning to default view",
+          "camera_timeout": "Time in seconds before a camera shown by voice command returns to the default view (0 = stay until cancelled)",
           "do_not_disturb": "Default state for do not disturb mode on HA restart",
           "use_announce": "Some media player devices, like BrowserMod, cannot use the Home Assistant announce feature while media is playing. This option allows for turning off announce messages if problems arise. Default is on.",
           "micunmute": "Helpful for Stream Assist devices",

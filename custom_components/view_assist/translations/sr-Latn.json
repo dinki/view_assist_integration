@@ -221,6 +221,7 @@
           "mic_type": "Integracija koja obrađuje ulaz sa mikrofona",
           "mode": "Podrazumevani režim",
           "view_timeout": "Tajmaut prikaza",
+          "camera_timeout": "Tajmaut kamere",
           "do_not_disturb": "Omogući Ne uznemiravaj pri pokretanju",
           "use_announce": "Onemogući najave na ovom uređaju",
           "micunmute": "Uključi mikrofon pri pokretanju/restartu HA",
@@ -231,6 +232,7 @@
         "data_description": {
           "mode": "Podrazumevani režim za ovaj satelitski uređaj",
           "view_timeout": "Podrazumevana vrednost tajmauta u sekundama pre povratka na podrazumevani prikaz",
+          "camera_timeout": "Vreme u sekundama pre nego što se kamera prikazana glasovnom komandom vrati na podrazumevani prikaz (0 = ostaje do otkazivanja)",
           "do_not_disturb": "Podrazumevano stanje Ne uznemiravaj pri restartu HA",
           "use_announce": "Neki media playeri, kao BrowserMod, ne mogu da koriste Home Assistant announce funkciju dok mediji sviraju. Ova opcija omogućava isključivanje announce poruka ako nastanu problemi. Podrazumevano je uključeno.",
           "micunmute": "Korisno za Stream Assist uređaje",

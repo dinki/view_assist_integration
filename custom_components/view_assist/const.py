@@ -236,6 +236,7 @@ CONF_ATTRACT_ITEMS = "items"
 
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_VIEW_TIMEOUT = "view_timeout"
+CONF_CAMERA_TIMEOUT = "camera_timeout"
 CONF_DO_NOT_DISTURB = "do_not_disturb"
 CONF_USE_ANNOUNCE = "use_announce"
 CONF_MIC_UNMUTE = "micunmute"
@@ -313,6 +314,7 @@ DEFAULT_VALUES = {
     CONF_WEATHER_ENTITY: "weather.home",
     CONF_MODE: VAMode.NORMAL,
     CONF_VIEW_TIMEOUT: 20,
+    CONF_CAMERA_TIMEOUT: 0,
     CONF_DO_NOT_DISTURB: "off",
     CONF_USE_ANNOUNCE: "off",
     CONF_MIC_UNMUTE: "off",
