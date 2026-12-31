@@ -29,7 +29,7 @@ class JSModuleRegistration:
         self.lovelace: LovelaceData = self.hass.data.get("lovelace")
 
         # Fix for change to name of mode to resource_mode in 2026.2
-        if MAJOR_VERSION >= 2026 and MINOR_VERSION >= 2:
+        if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 2):
             self.resource_mode = self.lovelace.resource_mode
         else:
             self.resource_mode = self.lovelace.mode
