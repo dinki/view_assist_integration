@@ -23,6 +23,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import DOMAIN, GITHUB_BRANCH, GITHUB_REPO, PLUGINS_GITHUB_PATH  # noqa: TID252
+from .plugin_keys import describe_fill_in
 from .plugin_setup import async_get_required
 from .plugins import (
     CATEGORIES,
@@ -71,6 +72,17 @@ ENTRY_SCHEMA = vol.Schema(
                     vol.Required("name"): str,
                     vol.Optional("description", default=""): str,
                     vol.Optional("examples", default=list): [str],
+                    # What the user has to fill in, such as an API key
+                    vol.Optional("fill_in", default=list): [
+                        vol.Schema(
+                            {
+                                vol.Required("name"): str,
+                                vol.Optional("description", default=""): str,
+                                vol.Optional("is_key", default=False): bool,
+                            },
+                            extra=vol.REMOVE_EXTRA,
+                        )
+                    ],
                 },
                 extra=vol.REMOVE_EXTRA,
             )
@@ -173,6 +185,8 @@ async def async_describe_store(
         texts = entry["text"]
         codes = (language, language.split("-", 1)[0], "en", *texts)
         text = next((texts[code] for code in codes if code in texts), None)
+        fill_in = text["fill_in"] if text else []
+        has_key = any(item["is_key"] for item in fill_in)
         is_official = plugin is not None and not plugin.is_own
         result.append(
             {
@@ -180,6 +194,11 @@ async def async_describe_store(
                 "display_name": text["name"] if text else name,
                 "description": text["description"] if text else "",
                 "examples": text["examples"] if text else [],
+                "fill_in": fill_in,
+                "needs_key": has_key,
+                "needs_details": bool(fill_in) and not has_key,
+                "is_filled_in": is_official
+                and describe_fill_in(plugin)["is_filled_in"],
                 "needs": await async_get_required(hass, entry["requirements"]),
                 "installed_version": plugin.version if is_official else None,
                 "has_update": is_official
@@ -234,6 +253,7 @@ def get_installed_details(plugin: ViewAssistPlugin, language: str) -> dict[str, 
         ]
     return {
         "examples": [str(example) for example in examples[:MAX_EXAMPLES]],
+        **describe_fill_in(plugin),
         "websites": sorted(_find_websites([plugin.url, plugin.words])),
         # Changes with the picture, or is 0 without one
         "screenshot": _get_screenshot_time(plugin.path),

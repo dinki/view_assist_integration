@@ -66,7 +66,10 @@ const STYLES = `
   .source { display: flex; align-items: center; justify-content: flex-end; gap: 0.2em; }
   .badge { font-size: 0.8em; white-space: nowrap; padding: 0.2em 0.6em; border-radius: 1em; background: var(--secondary-background-color); color: var(--secondary-text-color); }
   .badge.done { background: color-mix(in srgb, var(--success-color) 18%, transparent); color: var(--success-color); }
+  .plugin-open .hint { overflow-wrap: anywhere; }
   .requires { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.6em; margin-top: 0.4em; }
+  .badge.key { background: color-mix(in srgb, var(--warning-color) 22%, transparent); color: var(--primary-text-color); }
+  .badge ha-icon { --mdc-icon-size: 1.2em; vertical-align: text-bottom; margin-right: 0.3em; }
   .badge.own { background: color-mix(in srgb, var(--primary-color) 18%, transparent); color: var(--primary-color); }
   .error { color: var(--error-color); font-size: 0.85em; }
   .error:empty { display: none; }
@@ -176,6 +179,7 @@ const STYLES = `
   .mockup .item.stacked { display: block; }
   .mockup .item.stacked > * + * { margin-top: 0.6em; }
   .mockup .needs a { color: var(--primary-color); margin-right: 1em; }
+  .mockup .needs .hint a { margin: 0; }
   .mockup .plugin-open { display: flex; align-items: center; gap: 1em; padding: 0; text-align: left; }
   .mockup .item > .plugin-open { flex: 1; }
   .mockup .plugin-open .hint { display: block; }
@@ -279,6 +283,20 @@ function createIcon(name) {
   const icon = create("ha-icon");
   icon.icon = name;
   return icon;
+}
+
+// A text in which web addresses can be opened, such as where to get an API key
+function createLinkedText(className, text) {
+  const box = create("div", className);
+  box.append(...text.split(/(https:\/\/[^\s<>"()]+[^\s<>"().,;:])/).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const link = create("a", "", part);
+    link.href = part;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    return link;
+  }));
+  return box;
 }
 
 function navigate(path) {
@@ -1822,6 +1840,12 @@ class PluginBrowser {
   _createSummary(plugin, onClick) {
     const open = create("button", "plugin-open");
     const text = create("span", "grow", plugin.display_name);
+    const setup = this._page._createSetupBadge(plugin);
+    if (setup.length) {
+      const line = create("div", "requires");
+      line.append(...setup);
+      text.append(line);
+    }
     text.append(create("span", "hint", plugin.description));
     if (plugin.examples.length) text.append(create("span", "hint", `\u201c${plugin.examples[0]}\u201d`));
     text.append(...this._page._createRequiredLine(plugin));
@@ -1911,6 +1935,21 @@ class PluginBrowser {
     await this.render(body, isUnfinished ? `${done}. ${this._text("plugin_finish_setup")}` : done);
   }
 
+  // What the user has to get and fill in, before it is installed
+  _createFillIn({ fill_in: items, needs_key: needsKey, is_filled_in: isFilledIn }) {
+    if (!items.length) return [];
+    const box = create("div", isFilledIn ? "needs" : "warning needs");
+    const title = isFilledIn ? "plugin_fill_in_done" : needsKey ? "plugin_fill_in_key" : "plugin_fill_in_details";
+    box.append(create("div", "", this._text(title)), ...items.map((item) => {
+      const row = create("div", "item");
+      const text = create("div", "grow", item.name);
+      if (item.description) text.append(createLinkedText("hint", item.description));
+      row.append(createIcon(item.is_key ? "mdi:key-variant" : "mdi:form-textbox"), text);
+      return row;
+    }));
+    return [box];
+  }
+
   // The page about a plugin, either one to install or one that is there
   _showPlugin(plugin, status) {
     if (!plugin.is_local) this._shown = plugin.name;
@@ -1921,7 +1960,7 @@ class PluginBrowser {
       if (plugin.is_local) this._page._showList();
       else this._showAll();
     });
-    title.append(back, create("h2", "", plugin.display_name), ...this._createState(plugin), ...this._createInstall(plugin, message, "primary"));
+    title.append(back, create("h2", "", plugin.display_name), ...this._page._createSetupBadge(plugin), ...this._createState(plugin), ...this._createInstall(plugin, message, "primary"));
     if (isThere || plugin.is_taken) {
       const open = create("button", "outlined", this._text("plugin_open"));
       open.addEventListener("click", () => this._page._openNamed(plugin.name));
@@ -1934,7 +1973,7 @@ class PluginBrowser {
     if (plugin.examples.length) text.append(create("h3", "", this._text("plugin_say")), ...plugin.examples.map((example) => create("div", "hint", example)));
     about.append(this._createPicture(plugin, "plugin-shot"), text);
 
-    const parts = [title, message, about];
+    const parts = [title, message, ...this._createFillIn(plugin), about];
     if (plugin.is_taken) parts.push(create("div", "warning", this._text("plugin_taken")));
     if (plugin.needs.length) {
       const rows = plugin.needs.map((need) => {
@@ -2407,9 +2446,20 @@ class PluginsPage {
     return [row];
   }
 
+  // That more is to be done than installing it, or that this is done
+  _createSetupBadge({ needs_key: needsKey, needs_details: needsDetails, is_filled_in: isFilledIn }) {
+    if (!needsKey && !needsDetails) return [];
+    const kind = needsKey ? "key" : "details";
+    const badge = create("span", isFilledIn ? "badge done fixed" : "badge key fixed");
+    badge.append(createIcon(needsKey ? "mdi:key-variant" : "mdi:form-textbox"), this._text(`plugin_${isFilledIn ? "has" : "needs"}_${kind}`));
+    return [badge];
+  }
+
   _createBadges(plugin) {
     const badges = [create("span", "badge fixed", this._text(plugin.is_own ? "plugin_own" : "plugin_official"))];
-    if (plugin.enabled && !plugin.is_ready) badges.push(create("span", "badge fixed", this._text("plugin_needs_setup")));
+    // The badge with the key already says so if only something to fill in is missing
+    const isUnfinished = plugin.needs.some(({ status }) => status !== "ready" && status !== "fill_in") || (!plugin.is_ready && plugin.is_filled_in);
+    if (plugin.enabled && isUnfinished) badges.push(create("span", "badge fixed", this._text("plugin_needs_setup")));
     if (plugin.is_changed) badges.push(create("span", "badge own fixed", this._text("changed")));
     return badges;
   }
@@ -2723,7 +2773,9 @@ class PluginsPage {
         this._changed();
       });
       this._panel._selectors.push(selector);
-      return this._createRow(`settings.${option.key}`, option.name, option.description, selector);
+      const row = this._createRow(`settings.${option.key}`, option.name, option.description, selector);
+      row.querySelector(".hint")?.replaceWith(createLinkedText("hint", option.description));
+      return row;
     }));
     return rows.length ? rows : [create("div", "notice", this._text("plugin_no_settings"))];
   }
