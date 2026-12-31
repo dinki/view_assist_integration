@@ -1,5 +1,6 @@
 """Add an item to a todo list, without adding duplicates of unchecked items."""
 
+from dataclasses import replace
 import logging
 from typing import override
 
@@ -10,6 +11,7 @@ from homeassistant.components.todo import (
     DOMAIN as TODO_DOMAIN,
     TodoItem,
     TodoListEntity,
+    TodoListEntityFeature,
 )
 from homeassistant.components.todo.const import TodoItemStatus
 from homeassistant.components.todo.intent import INTENT_LIST_ADD_ITEM
@@ -81,12 +83,23 @@ class VAListAddItemIntentHandler(IntentOverrideHandler):
         )
 
         # Check not already on list
+        checked_item = None
         for list_item in target_list.todo_items:
             if list_item.summary.lower() == item.lower():
-                response.async_set_error(VAIntentResponseErrorCode.ALREADY_EXISTS)
-                return response
+                if list_item.status != TodoItemStatus.COMPLETED:
+                    response.async_set_error(VAIntentResponseErrorCode.ALREADY_EXISTS)
+                    return response
+                checked_item = list_item
 
-        await self.add_to_list(target_list, item)
+        # Uncheck an item that was checked off, instead of adding it twice
+        if checked_item and (
+            target_list.supported_features & TodoListEntityFeature.UPDATE_TODO_ITEM
+        ):
+            await target_list.async_update_todo_item(
+                replace(checked_item, status=TodoItemStatus.NEEDS_ACTION)
+            )
+        else:
+            await self.add_to_list(target_list, item)
 
         # Return a response indicating the item was added
         response.async_set_speech_slots(
