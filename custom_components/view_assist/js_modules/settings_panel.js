@@ -267,6 +267,10 @@ const STYLES = `
   .mockup .alert-fields label.field > :is(input, select) { height: 56px; }
   /* Some pickers have their label inside, so the controls line up at the bottom */
   .mockup .alert-fields.even { align-items: end; }
+  .mockup .alert-pick { display: block; position: relative; }
+  .mockup .alert-pick select { height: 56px; padding-left: 3.4em; }
+  .mockup .alert-pick ha-icon { --va-header-icon-size: 28px; --mdc-icon-size: 28px; position: absolute; left: 0.8em; top: calc(50% - 14px); display: flex;
+    align-items: center; justify-content: center; line-height: 0; pointer-events: none; }
   .mockup .alert-screen { container-type: inline-size; aspect-ratio: 2 / 1; margin: 0.6em 0; overflow: hidden; border-radius: 0.75em; color: white; }
   .mockup .plugin-thumb.alert-screen { margin: 0; border-radius: 0.5em; color: white; }
   .alert-screen .scene { position: relative; width: 100%; height: 100%; font-size: 5cqw; line-height: 1.3; text-align: left; background: linear-gradient(#d68a4e, #7c5063 60%, #35304a); }
@@ -278,7 +282,7 @@ const STYLES = `
   .alert-screen .camera { position: absolute; inset: 11cqw 18cqw 4cqw; display: flex; align-items: center; justify-content: center; border-radius: 2cqw; background: linear-gradient(#7d9db5 45%, #6d7355 45%); }
   .alert-screen .camera ha-icon { --mdc-icon-size: 14cqw; }
   .alert-screen .small { position: absolute; top: 2cqw; right: 3cqw; line-height: 1; }
-  .alert-screen .small ha-icon { --mdc-icon-size: 8cqw; }
+  .alert-screen .small ha-icon { --va-header-icon-size: 8cqw; --mdc-icon-size: 8cqw; display: flex; align-items: center; justify-content: center; }
   .mockup [hidden] { display: none; }
   .mockup .line { display: flex; align-items: center; gap: 0.4em; margin-bottom: 0.4em; }
   .mockup .actions { display: flex; justify-content: flex-end; gap: 0.6em; margin-top: 1em; }
@@ -4159,6 +4163,8 @@ class PluginsPage {
 
 const ALERT_REFRESH = 5000;
 const ALERT_KINDS = ["message", "camera", "icon"];
+// View Assist turns the other built-in icons on and off itself
+const ALERT_BUILT_IN_ICONS = ["home", "weather", "camera", "music", "wake"];
 const ALERT_CATEGORIES = ["security", "house", "people", "weather", "other"];
 const ALERT_FILE_SIZE = 64 * 1024;
 const ALERT_WAITS = [0, 60, 300, 600, 1800, 3600];
@@ -4188,8 +4194,23 @@ class AlertsPage {
     main.append(this._page);
     if (this._share) this._showShare();
     else if (this._setup) this._showSetup();
-    else if (this._draft) this._showEditor();
-    else this._showList();
+    else if (this._draft) {
+      this._showEditor();
+      if (this._builtIn) this._refreshIcons();
+    } else this._showList();
+  }
+
+  // An icon can be made on its own page while a draft is kept
+  async _refreshIcons() {
+    try {
+      await this._load();
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      return;
+    }
+    if (!this._draft || this._setup || this._share) return;
+    this._showStart();
+    this._showStop();
   }
 
   forget() {
@@ -4209,9 +4230,14 @@ class AlertsPage {
   }
 
   async _load() {
-    const { alerts, showing } = await this._call("get");
+    const [{ alerts, showing }, { icons, built_in: builtIn }] = await Promise.all([
+      this._call("get"),
+      this._panel._call({ type: `${DOMAIN}/status_icons/get` }),
+    ]);
     this._alerts = alerts;
     this._showing = showing;
+    this._icons = [...icons].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    this._builtIn = builtIn;
   }
 
   async _showList(status = "") {
@@ -4326,7 +4352,13 @@ class AlertsPage {
   // A shared alert becomes a draft, whose devices are still to be chosen
   _openSetup(shared, isFile = false) {
     const { name, version, author } = shared;
-    const alert = structuredClone(shared.alert);
+    const { icon: picture, keep_icon: keepsIcon, ...alert } = structuredClone(shared.alert);
+    const icon = picture && (keepsIcon || alert.kind === "icon") ? this._suggestIcon(picture) : undefined;
+    alert.status_icon = icon?.name ?? "";
+    if (alert.stop) {
+      delete alert.stop.icon;
+      alert.stop.remove_icon = alert.status_icon;
+    }
     const triggers = [...alert.triggers, ...(alert.stop?.triggers ?? [])].map((trigger) => {
       const { device, ask, ...states } = trigger;
       delete trigger.device;
@@ -4339,9 +4371,35 @@ class AlertsPage {
     for (let number = 2; taken.includes(title.toLowerCase()); number += 1) title = `${shared.display_name} ${number}`;
     this._draft = { ...alert, name: title, enabled: true, satellites: [], cameras: [], source: { name, version, author, is_file: isFile } };
     this._saved = structuredClone(this._draft);
-    this._setup = { shared, triggers, isFile };
+    this._setup = { shared, triggers, isFile, newIcon: icon?.id ? undefined : icon };
     this._showSetup();
     this._scrollToTitle();
+  }
+
+  // The status icon of this home with the same picture, or a new one that is made when the alert is installed
+  _suggestIcon(picture) {
+    const own = this._icons.find(({ icon }) => icon === picture);
+    if (own) return own;
+    const title = picture.split(":")[1].replaceAll("-", " ");
+    const taken = [...this._icons.map((icon) => icon.name), ...Object.keys(this._builtIn), "menu"];
+    let name = title;
+    for (let number = 2; taken.includes(name); number += 1) name = `${title} ${number}`;
+    return { name, icon: picture, tap: "none" };
+  }
+
+  // Returns false if the new status icon could not be made
+  async _saveNewIcon(alert) {
+    const icon = this._setup?.newIcon;
+    if (!icon || alert.status_icon !== icon.name || this._icons.some(({ name }) => name === icon.name)) return true;
+    try {
+      await this._panel._call({ type: `${DOMAIN}/status_icons/save`, icon });
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      this._updateStatus(this._text("save_failed"), true);
+      return false;
+    }
+    this._icons.push(icon);
+    return true;
   }
 
   _showSetup() {
@@ -4366,6 +4424,9 @@ class AlertsPage {
       ...(draft.kind === "camera"
         ? [this._createSelector("alert_cameras", { entity: { multiple: true, domain: "camera" } }, draft.cameras, (value) => (draft.cameras = value || []))]
         : []),
+      this._createIconPicker("alert_status_icon", draft, "status_icon", (old) => {
+        if (draft.stop?.remove_icon === old) draft.stop.remove_icon = draft.status_icon;
+      }),
     );
     const questions = create("section", "editor");
     questions.append(create("h3", "", this._text("alert_setup")), fields, create("div", "label", this._text("alert_satellites")), chips);
@@ -4692,7 +4753,7 @@ class AlertsPage {
 
   _describeStop(alert) {
     if (alert.stop) return this._describe(alert.stop.triggers);
-    if (alert.kind === "icon" || alert.keep_icon) return this._text("alert_stops_clear");
+    if (alert.status_icon) return this._text("alert_stops_clear");
     return this._text("alert_stops_after", { count: alert.timeout });
   }
 
@@ -4711,12 +4772,67 @@ class AlertsPage {
     return seconds === 60 ? this._text("alert_minute") : this._text("alert_minutes", { count: seconds / 60 });
   }
 
+  // How a status icon looks. A shared alert only has a picture, and an older alert has that as its name
+  _findIcon({ status_icon: name, icon }) {
+    if (!name) return icon ? { icon } : undefined;
+    if (name.startsWith("mdi:")) return { icon: name };
+    const { newIcon } = this._setup ?? {};
+    return this._icons.find((item) => item.name === name) ?? (newIcon?.name === name ? newIcon : this._builtIn[name] && { icon: this._builtIn[name] });
+  }
+
+  // A list of the status icons, with the look of the chosen one
+  _createIconPicker(label, values, key, onChange) {
+    const select = create("select");
+    const createOption = (name, text = name) => {
+      const option = create("option", "", text);
+      option.value = name;
+      return option;
+    };
+    const createGroup = (title, names) => {
+      const group = create("optgroup");
+      group.label = this._text(title);
+      group.append(...names.map((name) => createOption(name)));
+      return names.length ? [group] : [];
+    };
+    const own = this._icons.map(({ name }) => name);
+    const { newIcon } = this._setup ?? {};
+    const isNew = newIcon && !own.includes(newIcon.name);
+    select.append(
+      createOption("", this._text("alert_icon_none")),
+      ...(isNew ? [createOption(newIcon.name, this._text("alert_icon_new", { name: newIcon.name }))] : []),
+      ...createGroup("icons_mine", own),
+      ...createGroup("icons_built_in", ALERT_BUILT_IN_ICONS),
+    );
+    // One that was deleted or renamed since
+    if (![...select.options].some(({ value }) => value === values[key])) select.append(createOption(values[key]));
+    select.value = values[key];
+    const box = create("span", "alert-pick");
+    const draw = () => {
+      box.querySelector("ha-icon")?.remove();
+      const look = this._findIcon({ status_icon: values[key] });
+      const icon = createIcon(look?.icon ?? (values[key] ? "mdi:alert-circle-outline" : "mdi:cancel"));
+      box.append(icon);
+      if (look) styleIcon(icon, look);
+    };
+    select.addEventListener("change", () => {
+      const old = values[key];
+      values[key] = select.value;
+      draw();
+      onChange?.(old);
+      this._changed();
+    });
+    box.append(select);
+    draw();
+    return this._createLabel(label, box);
+  }
+
   // A drawing of what a satellite shows
   _createScreen(alert, className = "") {
     const screen = create("div", `alert-screen ${className}`);
     screen.setAttribute("aria-hidden", "true");
     const time = new Date().toLocaleTimeString(this._panel._hass.locale?.language, { hour: "numeric", minute: "2-digit" });
     const isIcon = alert.kind === "icon";
+    const look = this._findIcon(alert);
     const scene = create("div", isIcon ? "scene idle" : "scene");
     scene.append(create("div", "time", time.replace(/\s?[AP]M$/i, "")));
     if (alert.kind === "camera") {
@@ -4727,13 +4843,15 @@ class AlertsPage {
       const box = create("div", "box");
       const words = create("div");
       words.append(create("b", "", alert.header), create("div", "", alert.line1), create("div", "", alert.line2));
-      if (alert.icon) box.append(createIcon(alert.icon));
+      if (look) box.append(createIcon(look.icon));
       box.append(words);
       scene.append(box);
     }
-    if (alert.icon && (isIcon || alert.keep_icon)) {
+    if (look && (isIcon || alert.status_icon || alert.keep_icon)) {
       const small = create("div", "small");
-      small.append(createIcon(alert.icon));
+      const icon = createIcon(look.icon);
+      styleIcon(icon, look);
+      small.append(icon);
       scene.append(small);
     }
     screen.append(scene);
@@ -4742,8 +4860,8 @@ class AlertsPage {
 
   _open(alert) {
     this._saved = alert ?? {
-      name: "", enabled: true, satellites: [], triggers: [createAlertTrigger()], kind: "message", icon: "mdi:bell",
-      header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, keep_icon: false, wake_screen: true, urgent: false, stop: null,
+      name: "", enabled: true, satellites: [], triggers: [createAlertTrigger()], kind: "message", status_icon: "",
+      header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, wake_screen: true, urgent: false, stop: null,
     };
     this._draft = structuredClone(this._saved);
     this._stop = this._draft.stop;
@@ -4972,7 +5090,6 @@ class AlertsPage {
 
   _createMessage(values) {
     return [
-      this._createSelector("alert_icon", { icon: {} }, values.icon, (value) => (values.icon = value)),
       this._createInput("alert_header", values, "header"),
       this._createInput("alert_line1", values, "line1"),
       this._createInput("alert_line2", values, "line2"),
@@ -5003,26 +5120,21 @@ class AlertsPage {
       });
       return chip;
     }));
-    const icon = () => this._createSelector("alert_icon", { icon: {} }, draft.icon, (value) => (draft.icon = value));
     const parts = {
       message: () => this._createMessage(draft),
       camera: () => [
         this._createSelector("alert_cameras", { entity: { multiple: true, domain: "camera" } }, draft.cameras, (value) => (draft.cameras = value || [])),
-        ...(draft.keep_icon ? [icon()] : []),
       ],
-      icon: () => [icon()],
+      icon: () => [],
     }[draft.kind]();
     parts.push(this._createInput("alert_speech", draft, "speech", "alert_speech_hint"));
-    const toggles = [];
-    if (draft.kind !== "icon") {
-      parts.push(this._createTimeout(draft));
-      toggles.push(
-        this._createToggle("alert_keep_icon", "alert_keep_icon_hint", draft.keep_icon, (value) => {
-          draft.keep_icon = value;
-          if (draft.kind === "camera") show();
-        }),
-      );
-    }
+    if (draft.kind !== "icon") parts.push(this._createTimeout(draft));
+    const picker = this._createIconPicker("alert_status_icon", draft, "status_icon", (old) => {
+      // The stop turns off the same icon, unless another was chosen there
+      if (this._stop?.remove_icon !== old) return;
+      this._stop.remove_icon = draft.status_icon;
+      if (draft.stop) this._showStop();
+    });
     this._replace(this._start, [
       create("h3", "", this._text("alert_start")),
       create("div", "hint", this._text("alert_start_hint")),
@@ -5030,7 +5142,8 @@ class AlertsPage {
       create("div", "label", this._text("alert_kind")),
       kinds,
       this._createFields(...parts),
-      ...toggles,
+      this._createFields(picker),
+      create("div", "hint", this._text("alert_status_icon_hint")),
     ]);
   }
 
@@ -5040,7 +5153,7 @@ class AlertsPage {
     const title = create("div", "line");
     title.append(create("h3", "grow", this._text("alert_stop")), createSwitch(this._text("alert_stop_use"), Boolean(draft.stop), (isOn) => {
       // What was filled in comes back when it is turned on again
-      this._stop ??= { triggers: [createAlertTrigger()], show: false, icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20 };
+      this._stop ??= { triggers: [createAlertTrigger()], show: false, remove_icon: draft.status_icon, header: "", line1: "", line2: "", speech: "", timeout: 20 };
       draft.stop = isOn ? this._stop : null;
       show();
       this._stopBox.querySelector("button.switch").focus();
@@ -5059,6 +5172,8 @@ class AlertsPage {
           ...(stop.show ? [...this._createMessage(stop), this._createTimeout(stop)] : []),
           this._createInput("alert_speech", stop, "speech", "alert_speech_hint"),
         ),
+        this._createFields(this._createIconPicker("alert_remove_icon", stop, "remove_icon")),
+        create("div", "hint", this._text("alert_remove_icon_hint")),
       );
     }
     this._replace(this._stopBox, parts);
@@ -5095,7 +5210,7 @@ class AlertsPage {
 
   // The first thing that is missing, or nothing
   _findMistake(isTest = false, draft = this._draft) {
-    const { name, satellites, triggers, kind, cameras, icon, keep_icon: keepIcon, stop } = draft;
+    const { name, satellites, triggers, kind, cameras, status_icon: icon, stop } = draft;
     const isBlank = (values) => ![values.header, values.line1, values.line2].some((text) => text.trim());
     const isWrongTime = (values) => !Number.isInteger(values.timeout) || values.timeout < 5 || values.timeout > 3600;
     if (!isTest && !name.trim()) return "alert_need_name";
@@ -5103,7 +5218,7 @@ class AlertsPage {
     if (!isTest && triggers.some((trigger) => !trigger.entity_id)) return "alert_need_start";
     if (kind === "message" && isBlank(draft)) return "alert_need_text";
     if (kind === "camera" && !cameras.length) return "alert_need_camera";
-    if ((kind === "icon" || keepIcon) && !icon) return "alert_need_icon";
+    if (kind === "icon" && !icon) return "alert_need_icon";
     if (kind !== "icon" && isWrongTime(draft)) return "alert_need_time";
     if (isTest || !stop) return undefined;
     if (stop.triggers.some((trigger) => !trigger.entity_id)) return "alert_need_stop";
@@ -5112,10 +5227,16 @@ class AlertsPage {
     return undefined;
   }
 
+  // A new status icon does not exist yet, but its picture can be shown
+  _getTestAlert() {
+    const { newIcon } = this._setup ?? {};
+    return newIcon?.name === this._draft.status_icon ? { ...this._draft, status_icon: newIcon.icon } : this._draft;
+  }
+
   async _test() {
     const mistake = this._findMistake(true);
     if (mistake) this._updateStatus(this._text(mistake), true);
-    else if (await this._send("test", { alert: this._draft })) this._updateStatus(this._text("alert_tested"));
+    else if (await this._send("test", { alert: this._getTestAlert() })) this._updateStatus(this._text("alert_tested"));
   }
 
   async _save() {
@@ -5126,7 +5247,7 @@ class AlertsPage {
       return;
     }
     const status = this._setup ? this._text("plugin_install_done", { name: alert.name }) : this._text("saved");
-    if (!(await this._send("save", { alert }))) return;
+    if (!(await this._saveNewIcon(alert)) || !(await this._send("save", { alert }))) return;
     this._isBrowsing = false;
     this._close(status);
   }

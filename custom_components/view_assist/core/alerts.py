@@ -212,7 +212,11 @@ class AlertsManager:
         await self.async_clear(call.data[ATTR_NAME], call.data.get(ATTR_ENTITY_ID))
 
     async def async_clear(
-        self, name: str, entity_ids: list[str] | None = None, close: bool = True
+        self,
+        name: str,
+        entity_ids: list[str] | None = None,
+        close: bool = True,
+        leave_icon: bool = False,
     ) -> list[str]:
         """Undo an alert, and return the satellites where it was active."""
         active = self._alerts.get(name, {})
@@ -231,7 +235,12 @@ class AlertsManager:
             entry, status = satellite
             alert = active.pop(entity_id)
             cleared.append(entity_id)
-            self._remove_icon(entity_id, entry, alert["status_icon"])
+            icon = alert["status_icon"]
+            if not leave_icon:
+                self._remove_icon(entity_id, entry, icon)
+            elif icon and (menu := MenuManager.get(self.hass, entry)):
+                # No longer part of an alert, so the satellite has to remember it
+                menu.add_items(icon, keep=True)
             if close and self._is_on_screen(status, alert):
                 # Goes to the view that is due, such as music that is playing
                 status.force_activity_timeout(0)
@@ -245,6 +254,12 @@ class AlertsManager:
         for name, alert in list(self._alerts.items()):
             if alert.get(entity_id, {}).get("status_icon") == icon:
                 await self.async_clear(name, [entity_id])
+
+    def remove_icon(self, entity_ids: list[str], icon: str) -> None:
+        """Remove a status icon from satellites, whatever put it there."""
+        for entity_id in entity_ids:
+            if satellite := self._get_satellite(entity_id):
+                self._remove_icon(entity_id, satellite[0], icon)
 
     def _get_entity_ids(self, call: ServiceCall) -> list[str]:
         """Return the satellites that were chosen."""

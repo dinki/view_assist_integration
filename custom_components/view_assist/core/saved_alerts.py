@@ -43,6 +43,7 @@ from ..helpers import (  # noqa: TID252
 from ..typed import VAConfigEntry  # noqa: TID252
 from .alerts import SHOW_SCHEMA, TEST_ALERT, AlertsManager
 from .shared_alerts import async_register_commands, create_entry
+from .status_icons import StatusIconsManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,7 +71,6 @@ _TRIGGERS = vol.All(
     vol.Length(min=1),
 )
 _MESSAGE = {
-    vol.Optional("icon", default=""): _TEXT,
     vol.Optional("header", default=""): _TEXT,
     vol.Optional("line1", default=""): _TEXT,
     vol.Optional("line2", default=""): _TEXT,
@@ -84,7 +84,8 @@ LOOK = {
     vol.Required("kind"): vol.In((KIND_MESSAGE, KIND_CAMERA, KIND_ICON)),
     **_MESSAGE,
     vol.Optional("cameras", default=list): cv.entities_domain("camera"),
-    vol.Optional("keep_icon", default=False): cv.boolean,
+    # The name of an icon of the page Status and Launch Icons
+    vol.Optional("status_icon", default=""): _TEXT,
     vol.Optional("wake_screen", default=True): cv.boolean,
     vol.Optional("urgent", default=False): cv.boolean,
 }
@@ -101,6 +102,8 @@ ALERT_SCHEMA = vol.Schema(
                 vol.Required("triggers"): _TRIGGERS,
                 # Show something else after clearing the alert
                 vol.Optional("show", default=False): cv.boolean,
+                # The status icon to turn off, which can be of something else
+                vol.Optional("remove_icon", default=""): _TEXT,
                 **_MESSAGE,
             },
         ),
@@ -147,7 +150,22 @@ def _get_trigger_config(
     return config
 
 
-def _get_show_data(alert: dict[str, Any]) -> dict[str, Any]:
+def _upgrade(alert: dict[str, Any]) -> dict[str, Any]:
+    """Return a stored alert, which could have any icon before it had a status icon."""
+    if "keep_icon" not in alert:
+        return alert
+    alert = {**alert}
+    icon = alert.pop("icon")
+    uses_icon = alert.pop("keep_icon") or alert["kind"] == KIND_ICON
+    alert["status_icon"] = icon if uses_icon else ""
+    if alert["stop"]:
+        stop = {**alert["stop"], "remove_icon": alert["status_icon"]}
+        stop.pop("icon", None)
+        alert["stop"] = stop
+    return alert
+
+
+def _get_show_data(alert: dict[str, Any], picture: str) -> dict[str, Any]:
     """Return what the show action needs for the start of an alert."""
     kind = alert["kind"]
     data = {
@@ -155,15 +173,15 @@ def _get_show_data(alert: dict[str, Any]) -> dict[str, Any]:
         "speech": alert["speech"],
         "wake_screen": alert["wake_screen"],
         "urgent": alert["urgent"],
+        "status_icon": alert["status_icon"],
     }
-    if kind == KIND_ICON or alert["keep_icon"]:
-        data["status_icon"] = alert["icon"]
     if kind != KIND_ICON:
         data["timeout"] = alert["timeout"]
     if kind == KIND_CAMERA:
         data["cameras"] = alert["cameras"]
     if kind == KIND_MESSAGE:
-        data |= {key: alert[key] for key in ("icon", "header", "line1", "line2")}
+        data |= {key: alert[key] for key in ("header", "line1", "line2")}
+        data["icon"] = picture
     return {key: value for key, value in data.items() if value != ""}
 
 
@@ -172,7 +190,7 @@ def _get_stop_data(alert: dict[str, Any]) -> dict[str, Any] | None:
     stop = alert["stop"]
     keys = ["speech"]
     if stop["show"]:
-        keys += ["icon", "header", "line1", "line2"]
+        keys += ["header", "line1", "line2"]
     data = {key: stop[key] for key in keys if stop[key]}
     if not data:
         return None
@@ -214,7 +232,8 @@ class SavedAlertsManager:
 
     async def async_setup(self) -> bool:
         """Load the alerts, and watch their triggers once Home Assistant has started."""
-        self.alerts = await self._store.async_load() or {}
+        stored = await self._store.async_load() or {}
+        self.alerts = {key: _upgrade(alert) for key, alert in stored.items()}
         for command in (
             handle_get_alerts,
             handle_save_alert,
@@ -246,7 +265,7 @@ class SavedAlertsManager:
             await self._async_watch(alert)
             if self._was_starting and self._is_stop_state(alert):
                 # It stopped while Home Assistant was down
-                await self._shown.async_clear(alert["name"])
+                await self._async_undo(alert)
 
     def _is_stop_state(self, alert: dict[str, Any]) -> bool:
         """Return if something is in the state that stops an alert."""
@@ -328,22 +347,35 @@ class SavedAlertsManager:
             if (entity_id := get_sensor_entity_from_instance(self.hass, entry.entry_id))
         ]
 
+    def get_picture(self, alert: dict[str, Any]) -> str:
+        """Return the picture of the status icon of an alert."""
+        icons = StatusIconsManager.get(self.hass)
+        return icons.get_picture(alert["status_icon"]) if icons else ""
+
     async def _async_show(self, alert: dict[str, Any]) -> None:
         """Show an alert, because one of its triggers fired."""
         if not await self._shown.async_show(
-            self._get_entity_ids(alert), SHOW_SCHEMA(_get_show_data(alert))
+            self._get_entity_ids(alert),
+            SHOW_SCHEMA(_get_show_data(alert, self.get_picture(alert))),
         ):
             _LOGGER.warning("Alert %s was not shown on any satellite", alert["name"])
 
+    async def _async_undo(self, alert: dict[str, Any], close: bool = True) -> list[str]:
+        """Clear an alert that stops, and return the satellites where it was active."""
+        icon = alert["stop"]["remove_icon"]
+        entity_ids = await self._shown.async_clear(
+            alert["name"], close=close, leave_icon=icon != alert["status_icon"]
+        )
+        if icon:
+            self._shown.remove_icon(self._get_entity_ids(alert), icon)
+        return entity_ids
+
     async def _async_stop(self, alert: dict[str, Any]) -> None:
-        """Clear an alert. One that did not start has nothing to stop."""
-        name = alert["name"]
-        if not self._shown.is_active(name):
-            return
+        """Clear an alert. One that did not start only has its icon to turn off."""
         data = _get_stop_data(alert)
         # The screen is not closed when the next message takes its place
-        entity_ids = await self._shown.async_clear(
-            name, close=not (data and alert["stop"]["show"])
+        entity_ids = await self._async_undo(
+            alert, close=not (data and alert["stop"]["show"])
         )
         if data and entity_ids:
             await self._shown.async_show(entity_ids, SHOW_SCHEMA(data), keep=False)
@@ -390,7 +422,9 @@ class SavedAlertsManager:
         await self._shown.async_clear(TEST_ALERT, close=False)
         shown = await self._shown.async_show(
             self._get_entity_ids(alert),
-            SHOW_SCHEMA(_get_show_data({**alert, "name": TEST_ALERT})),
+            SHOW_SCHEMA(
+                _get_show_data({**alert, "name": TEST_ALERT}, self.get_picture(alert))
+            ),
         )
 
         async def _clear(_now: Any) -> None:
@@ -437,7 +471,7 @@ class SavedAlertsManager:
         start["sequence"] = [
             {
                 "action": f"{DOMAIN}.show_alert",
-                "data": {**_get_show_data(alert), **target},
+                "data": {**_get_show_data(alert, self.get_picture(alert)), **target},
             }
         ]
         choices = [start]
@@ -446,6 +480,21 @@ class SavedAlertsManager:
             stop["sequence"] = [
                 {"action": f"{DOMAIN}.clear_alert", "data": {"name": alert["name"]}}
             ]
+            # Clearing an alert always removes its own icon
+            icon, own_icon = alert["stop"]["remove_icon"], alert["status_icon"]
+            if icon != own_icon:
+                stop["sequence"] += [
+                    {
+                        "action": f"{DOMAIN}.{action}",
+                        "data": {"entity_id": entity_id, "status_item": item},
+                    }
+                    for action, item in (
+                        ("add_status_item", own_icon),
+                        ("remove_status_item", icon),
+                    )
+                    if item
+                    for entity_id in self._get_entity_ids(alert)
+                ]
             if data := _get_stop_data(alert):
                 stop["sequence"].append(
                     {"action": f"{DOMAIN}.show_alert", "data": {**data, **target}}
@@ -633,7 +682,8 @@ async def handle_share_alert(
     if not (manager := _get_manager(hass, connection, msg)):
         return
     try:
-        content = create_entry(manager.alerts[msg["alert_id"]], msg)
+        alert = manager.alerts[msg["alert_id"]]
+        content = create_entry(alert, msg, manager.get_picture(alert))
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid_alert", str(err))
         return
