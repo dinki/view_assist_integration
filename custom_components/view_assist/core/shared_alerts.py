@@ -178,7 +178,11 @@ ENTRY_SCHEMA = vol.All(
                 vol.Optional("stop", default=None): vol.Any(
                     None,
                     {
-                        vol.Required("triggers"): _TRIGGERS,
+                        vol.Required("triggers"): vol.Any([], _TRIGGERS),
+                        # Seconds after the start, or 0 for no time
+                        vol.Optional("after", default=0): vol.All(
+                            int, vol.Range(min=0, max=86400)
+                        ),
                         vol.Optional("show", default=False): bool,
                         vol.Optional("icon", default=""): _ICON,
                         vol.Optional("timeout", default=20): _TIMEOUT,
@@ -328,6 +332,7 @@ def create_entry(
         text["stop"] = {key: stop[key] for key in shown}
         look["stop"] = {
             "show": stop["show"],
+            "after": stop["after"],
             "icon": stop["icon"] if stop["show"] else "",
             "timeout": stop["timeout"],
             "triggers": [

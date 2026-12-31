@@ -267,6 +267,9 @@ const STYLES = `
   .mockup .alert-fields label.field > :is(input, select) { height: 56px; }
   /* Some pickers have their label inside, so the controls line up at the bottom */
   .mockup .alert-fields.even { align-items: end; }
+  .mockup .alert-after { display: flex; align-items: end; gap: 0.5em; }
+  .mockup .alert-after > * { flex: 1; min-width: 0; margin: 0; }
+  .mockup .alert-after select { height: 56px; }
   .mockup .alert-pick { display: block; position: relative; }
   .mockup .alert-pick select { height: 56px; padding-left: 3.4em; }
   .mockup .alert-pick ha-icon { --va-header-icon-size: 28px; --mdc-icon-size: 28px; position: absolute; left: 0.8em; top: calc(50% - 14px); display: flex;
@@ -4167,10 +4170,13 @@ const ALERT_KINDS = ["message", "camera", "icon"];
 const ALERT_BUILT_IN_ICONS = ["home", "weather", "camera", "music", "wake"];
 const ALERT_CATEGORIES = ["security", "house", "people", "weather", "other"];
 const ALERT_FILE_SIZE = 64 * 1024;
+const ALERT_UNITS = { seconds: 1, minutes: 60, hours: 3600 };
+const ALERT_MAX_AFTER = 24 * 3600;
+const ALERT_TEMPLATE_EXAMPLE = "{{ states('sensor.my_sensor') }}";
 const ALERT_WAITS = [0, 60, 300, 600, 1800, 3600];
 const createAlertTrigger = () => ({ entity_id: "", from: "", to: "", for: 0 });
 const createAlertStop = () => ({
-  triggers: [createAlertTrigger()], show: false, remove_icon: "", icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20,
+  triggers: [createAlertTrigger()], after: 0, show: false, remove_icon: "", icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20,
 });
 // What is in the code of an alert. The satellites are different in each home
 const createAlertCode = () => ({
@@ -4524,7 +4530,7 @@ class AlertsPage {
     const alert = structuredClone(this._draft);
     if (alert.stop) {
       alert.stop.triggers = alert.stop.triggers.filter((trigger) => trigger.entity_id);
-      if (!alert.stop.triggers.length) alert.stop = null;
+      if (!alert.stop.triggers.length && !alert.stop.after) alert.stop = null;
     }
     return alert;
   }
@@ -4763,9 +4769,13 @@ class AlertsPage {
   }
 
   _describeStop(alert) {
-    if (alert.stop) return this._describe(alert.stop.triggers);
-    if (alert.status_icon) return this._text("alert_stops_clear");
-    return this._text("alert_stops_after", { count: alert.timeout });
+    const { stop } = alert;
+    if (!stop && alert.status_icon) return this._text("alert_stops_clear");
+    const after = stop ? stop.after : alert.timeout;
+    return [
+      ...(after ? [this._text("alert_stops_after", { time: this._nameWait(after) })] : []),
+      ...(stop?.triggers.length ? [this._describe(stop.triggers)] : []),
+    ].join(` ${this._text("alert_or")} `);
   }
 
   _nameSatellites({ satellites }) {
@@ -4780,6 +4790,7 @@ class AlertsPage {
   _nameWait(seconds) {
     if (!seconds) return this._text("alert_right_away");
     if (seconds % 60) return this._text("alert_seconds", { count: seconds });
+    if (seconds % 3600 === 0) return seconds === 3600 ? this._text("alert_hour") : this._text("alert_hours", { count: seconds / 3600 });
     return seconds === 60 ? this._text("alert_minute") : this._text("alert_minutes", { count: seconds / 60 });
   }
 
@@ -4842,6 +4853,25 @@ class AlertsPage {
     return this._createLabel(label, box);
   }
 
+  // A text of the drawing. A template is filled in by Home Assistant, a moment after the last key
+  _createWords(tag, text) {
+    const element = create(tag, "", text);
+    if (!/\{[{%#]/.test(text ?? "")) return element;
+    this._filledIn ??= {};
+    element.textContent = this._filledIn[text] ?? "…";
+    setTimeout(async () => {
+      if (!element.isConnected) return;
+      try {
+        this._filledIn[text] = String(await this._panel._hass.callApi("POST", "template", { template: text }));
+      } catch (err) {
+        console.warn("View Assist alerts:", err.body?.message ?? err);
+        this._filledIn[text] = this._text("alert_wrong_template");
+      }
+      element.textContent = this._filledIn[text];
+    }, 500);
+    return element;
+  }
+
   // A drawing of what a satellite shows
   _createScreen(alert, className = "") {
     const screen = create("div", `alert-screen ${className}`);
@@ -4858,7 +4888,7 @@ class AlertsPage {
     } else if (!isIcon) {
       const box = create("div", "box");
       const words = create("div");
-      words.append(create("b", "", alert.header), create("div", "", alert.line1), create("div", "", alert.line2));
+      words.append(this._createWords("b", alert.header), this._createWords("div", alert.line1), this._createWords("div", alert.line2));
       if (alert.icon) box.append(createIcon(alert.icon));
       box.append(words);
       scene.append(box);
@@ -4965,6 +4995,7 @@ class AlertsPage {
     if (code.stop) {
       code.stop = shorten(code.stop, createAlertStop(), ["triggers"]);
       code.stop.triggers = shortenTriggers(code.stop.triggers);
+      if (!code.stop.triggers.length) delete code.stop.triggers;
     }
     const box = create("section", "editor");
     box.append(create("div", "hint", this._text("alert_code_hint")), this._createYaml(code, "alert_wrong_code", (value) => this._readCode(value)));
@@ -4999,7 +5030,8 @@ class AlertsPage {
       else if (type === "number") isRight = Number.isInteger(value) && value >= 0;
       if (!isRight) throw new Error(this._text("icon_wrong_setting", { name }));
       if (name === "triggers") base[name] = value.map((trigger) => this._readSettings(trigger, createAlertTrigger()));
-      else base[name] = name === "stop" ? this._readSettings(value, createAlertStop()) : value;
+      else if (name === "stop") base[name] = this._readSettings(value, { ...createAlertStop(), ...(value.after && { triggers: [] }) });
+      else base[name] = value;
     }
     return base;
   }
@@ -5250,6 +5282,7 @@ class AlertsPage {
       chip.addEventListener("click", () => {
         draft.kind = kind;
         show();
+        this._showStop();
         this._start.querySelector(`[aria-label="${this._text("alert_kind")}"] [aria-pressed="true"]`).focus({ preventScroll: true });
         this._changed();
       });
@@ -5263,8 +5296,9 @@ class AlertsPage {
       icon: () => [],
     }[draft.kind]();
     parts.push(this._createInput("alert_speech", draft, "speech", "alert_speech_hint"));
-    if (draft.kind !== "icon") parts.push(this._createTimeout(draft));
+    if (this._usesTimeout(draft)) parts.push(this._createTimeout(draft));
     const picker = this._createIconPicker("alert_status_icon", draft, "status_icon", (old) => {
+      if (draft.stop?.after && !old !== !draft.status_icon) show();
       // The stop turns off the same icon, unless another was chosen there
       if (this._stop?.remove_icon !== old) return;
       this._stop.remove_icon = draft.status_icon;
@@ -5277,9 +5311,60 @@ class AlertsPage {
       create("div", "label", this._text("alert_kind")),
       kinds,
       this._createFields(...parts),
+      create("div", "hint", this._text("alert_template_hint", { example: ALERT_TEMPLATE_EXAMPLE })),
       this._createFields(picker),
       create("div", "hint", this._text("alert_status_icon_hint")),
     ]);
+  }
+
+  // Without a status icon, the time of the stop is also that of the screen
+  _usesTimeout({ kind, stop, status_icon: icon }) {
+    return kind !== "icon" && !(stop?.after && !icon);
+  }
+
+  // What stops the alert: a time, a device or both
+  _createStopChoice(stop) {
+    const chosen = !stop.after ? "device" : stop.triggers.length ? "both" : "after";
+    const choices = ["after", "device", "both"].map((choice) => [choice, this._text(`alert_stop_${choice}`)]);
+    const select = this._createSelect("alert_stop_when", choices, chosen, (choice) => {
+      // What was filled in comes back when it is chosen again
+      if (stop.triggers.length) this._stopTriggers = stop.triggers;
+      if (stop.after) this._stopAfter = stop.after;
+      stop.triggers = choice === "after" ? [] : stop.triggers.length ? stop.triggers : this._stopTriggers ?? [createAlertTrigger()];
+      stop.after = choice === "device" ? 0 : stop.after || this._stopAfter || 60;
+      this._showStart();
+      this._showStop();
+    });
+    return this._createFields(select, ...(stop.after ? [this._createAfter(stop)] : []));
+  }
+
+  _createAfter(stop) {
+    let unit = Object.keys(ALERT_UNITS).findLast((name) => stop.after % ALERT_UNITS[name] === 0) ?? "seconds";
+    const input = create("input");
+    input.type = "number";
+    input.min = 1;
+    input.value = stop.after / ALERT_UNITS[unit];
+    const change = () => {
+      // Not 0, which means that there is no time
+      stop.after = Number(input.value) * ALERT_UNITS[unit] || -1;
+      this._changed();
+    };
+    input.addEventListener("input", change);
+    const select = create("select");
+    select.setAttribute("aria-label", this._text("alert_unit"));
+    select.append(...Object.keys(ALERT_UNITS).map((name) => {
+      const option = create("option", "", this._text(`alert_unit_${name}`));
+      option.value = name;
+      return option;
+    }));
+    select.value = unit;
+    select.addEventListener("change", () => {
+      unit = select.value;
+      change();
+    });
+    const box = create("div", "field alert-after");
+    box.append(this._createLabel("alert_after", input), select);
+    return box;
   }
 
   _showStop() {
@@ -5290,15 +5375,18 @@ class AlertsPage {
       // What was filled in comes back when it is turned on again
       this._stop ??= { ...createAlertStop(), remove_icon: draft.status_icon };
       draft.stop = isOn ? this._stop : null;
+      if (this._stop.after) this._showStart();
       show();
       this._stopBox.querySelector("button.switch").focus();
       this._changed();
     }));
-    const parts = [title, create("div", "hint", this._text("alert_stop_hint"))];
+    const parts = [title, create("div", "hint", this._text(draft.stop ? "alert_stop_hint" : draft.kind === "icon" ? "alert_stop_off_icon_hint" : "alert_stop_off_hint"))];
     if (draft.stop) {
       const { stop } = draft;
       parts.push(
-        ...this._createTriggers(stop.triggers, show),
+        this._createStopChoice(stop),
+        ...(stop.after ? [create("div", "hint", this._text("alert_after_hint"))] : []),
+        ...(stop.triggers.length ? this._createTriggers(stop.triggers, show) : []),
         this._createFields(
           this._createSelect("alert_then", [["clear", this._text("alert_then_clear")], ["show", this._text("alert_then_show")]], stop.show ? "show" : "clear", (value) => {
             stop.show = value === "show";
@@ -5355,9 +5443,10 @@ class AlertsPage {
     if (kind === "message" && isBlank(draft)) return "alert_need_text";
     if (kind === "camera" && !cameras.length) return "alert_need_camera";
     if (kind === "icon" && !icon) return "alert_need_icon";
-    if (kind !== "icon" && isWrongTime(draft)) return "alert_need_time";
+    if (this._usesTimeout(isTest ? { ...draft, stop: null } : draft) && isWrongTime(draft)) return "alert_need_time";
     if (isTest || !stop) return undefined;
-    if (stop.triggers.some((trigger) => !trigger.entity_id)) return "alert_need_stop";
+    if (stop.after && (!Number.isInteger(stop.after) || stop.after < 5 || stop.after > ALERT_MAX_AFTER)) return "alert_need_after";
+    if (stop.triggers.some((trigger) => !trigger.entity_id) || (!stop.after && !stop.triggers.length)) return "alert_need_stop";
     if (stop.show && isBlank(stop)) return "alert_need_stop_text";
     if (stop.show && isWrongTime(stop)) return "alert_need_time";
     return undefined;
@@ -5419,7 +5508,7 @@ class AlertsPage {
     } catch (err) {
       console.error("View Assist alerts:", err);
       this._isSending = false;
-      const key = { name_taken: "alert_name_taken", not_shown: "alert_not_shown" }[err.code] ?? "save_failed";
+      const key = { name_taken: "alert_name_taken", not_shown: "alert_not_shown", invalid_template: "alert_wrong_template" }[err.code] ?? "save_failed";
       this._updateStatus(this._text(key), true);
       return false;
     }
