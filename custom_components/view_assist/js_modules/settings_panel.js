@@ -230,6 +230,16 @@ const STYLES = `
   }
   .mockup .alert-grid .editor { margin: 0; min-width: 0; }
   .mockup .alert-grid h3 { margin: 0 0 0.2em; }
+  .mockup .alert-setup { display: grid; gap: 1em; margin: 0.8em 0 1em; }
+  .mockup .alert-setup .editor { margin: 0; min-width: 0; }
+  .mockup .alert-setup h3 { margin: 0 0 0.2em; }
+  .mockup .alert-about { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 1.4em; }
+  .mockup .alert-about > .alert-screen { flex: 1 1 14em; max-width: 24em; }
+  .mockup .alert-about > .grow { flex: 1 1 14em; min-width: 0; }
+  .mockup .alert-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 0 1.4em; align-items: start; }
+  /* The name lines up with the pickers of Home Assistant beside it */
+  .mockup .alert-fields label.field > .label { margin: 0 0 0.6em; font-size: 1em; color: inherit; }
+  .mockup .alert-fields label.field > input { height: 56px; }
   .mockup .alert-screen { container-type: inline-size; aspect-ratio: 2 / 1; margin: 0.6em 0; overflow: hidden; border-radius: 0.75em; color: white; }
   .mockup .plugin-thumb.alert-screen { margin: 0; border-radius: 0.5em; color: white; }
   .alert-screen .scene { position: relative; width: 100%; height: 100%; font-size: 5cqw; line-height: 1.3; text-align: left; background: linear-gradient(#d68a4e, #7c5063 60%, #35304a); }
@@ -3678,24 +3688,25 @@ class AlertsPage {
     chips.setAttribute("aria-label", this._text("alert_satellites"));
     this._showChips(chips);
 
-    const questions = create("section", "editor");
-    questions.append(
-      create("h3", "", this._text("alert_setup")),
+    const fields = create("div", "alert-fields");
+    fields.append(
       this._createInput("alert_name", draft, "name", "alert_name_hint"),
       ...shared.devices.map((device) => this._createQuestion(device)),
       ...(draft.kind === "camera"
         ? [this._createSelector("alert_cameras", { entity: { multiple: true, domain: "camera" } }, draft.cameras, (value) => (draft.cameras = value || []))]
         : []),
-      create("div", "label", this._text("alert_satellites")),
-      chips,
     );
-    const preview = create("section", "editor");
+    const questions = create("section", "editor");
+    questions.append(create("h3", "", this._text("alert_setup")), fields, create("div", "label", this._text("alert_satellites")), chips);
     this._screen = this._createScreen(draft);
-    preview.append(create("h3", "", this._text("alert_preview")), this._screen, ...this._createSpoken(draft), create("div", "hint", this._text("alert_setup_hint")));
-    const grid = create("div", "alert-grid");
-    grid.append(questions, preview);
-    const space = create("div", "alert-space");
-    space.append(grid);
+    const spoken = create("div", "grow");
+    spoken.append(...this._createSpoken(draft), create("div", "hint", this._text("alert_setup_hint")));
+    const about = create("div", "alert-about");
+    about.append(this._screen, spoken);
+    const preview = create("section", "editor");
+    preview.append(create("h3", "", this._text("alert_preview")), about);
+    const space = create("div", "alert-setup");
+    space.append(preview, questions);
     this._question = create("div");
 
     this._status = create("span", "status");
@@ -3733,7 +3744,7 @@ class AlertsPage {
   // One device can be used by more than one trigger, such as to start and to stop
   _createQuestion({ key, question, filter }) {
     const parts = this._setup.triggers.filter(({ device }) => device === key);
-    const box = create("div", "field");
+    const box = create("div");
     const details = create("div");
     const showDetails = () => {
       details.replaceChildren(...(parts[0].trigger.entity_id ? parts.flatMap((part) => this._createAnswers(part)) : []));
@@ -3747,7 +3758,8 @@ class AlertsPage {
       });
       showDetails();
     });
-    box.append(create("div", "label", question), selector, details);
+    selector.label = question;
+    box.append(selector, details);
     showDetails();
     return box;
   }

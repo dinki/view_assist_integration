@@ -70,7 +70,7 @@ JSMODULES = [
 ]
 SETTINGS_PANEL_URL = "view-assist-settings"
 SETTINGS_PANEL_FILENAME = "settings_panel.js"
-SETTINGS_PANEL_VERSION = "0.37.2"
+SETTINGS_PANEL_VERSION = "0.37.4"
 
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
