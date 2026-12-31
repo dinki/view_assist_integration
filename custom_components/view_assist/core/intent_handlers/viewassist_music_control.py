@@ -86,7 +86,7 @@ _MUSIC_ASSISTANT_PLAY_MEDIA_SERVICE = "play_media"
 _MUSIC_ASSISTANT_TRANSFER_QUEUE_SERVICE = "transfer_queue"
 
 # Number of songs that a request for random music puts in the queue
-_RANDOM_TRACK_COUNT = 25
+_RANDOM_TRACK_COUNT = 100
 
 
 def _get_player_error(
