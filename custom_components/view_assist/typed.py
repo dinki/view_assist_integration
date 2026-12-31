@@ -108,6 +108,7 @@ class DeviceCoreConfig:
     intent_device: str | None = None
     display_device: str | None = None
     orientation_sensor: str | None = None
+    device_style: str | None = None
     dev_mimic: bool | None = None
 
 

@@ -86,6 +86,7 @@ from .const import (
     CONF_MENU_ITEMS,
     CONF_MENU_STATUS_SETTINGS,
     CONF_MENU_TIMEOUT,
+    CONF_DEVICE_STYLE,
     CONF_MIC_DEVICE,
     CONF_MIC_UNMUTE,
     CONF_MUSIC_MODE_AUTO,
@@ -123,6 +124,7 @@ from .const import (
     VA_CLOCK_STYLES,
     VACA_DOMAIN,
     VIEW_CARDS,
+    VADeviceStyle,
     VAIconSizes,
 )
 from .helpers import get_available_overlays, get_master_config_entry
@@ -246,7 +248,17 @@ def get_core_config_schema(
 ) -> vol.Schema:
     """Return schema for the core device configuration."""
     if va_type not in (VAType.VIEW_AUDIO, VAType.VACA):
-        return BASE_DEVICE_SCHEMA
+        return BASE_DEVICE_SCHEMA.extend(
+            {
+                vol.Optional(CONF_DEVICE_STYLE): SelectSelector(
+                    SelectSelectorConfig(
+                        translation_key="device_style_selector",
+                        options=[e.value for e in VADeviceStyle],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
     display_devices = get_display_devices(hass)
     # Keep the configured display selectable while its browser is not connected
     if display_device and display_device not in [d["value"] for d in display_devices]:

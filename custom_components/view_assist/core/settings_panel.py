@@ -40,6 +40,7 @@ from ..const import (  # noqa: TID252
     CONF_ATTRACT_SETTINGS,
     CONF_BACKGROUND_SETTINGS,
     CONF_CARD_MENU,
+    CONF_DEVICE_STYLE,
     CONF_DISABLED_INTENTS,
     CONF_DISPLAY_DEVICE,
     CONF_DISPLAY_SETTINGS,
@@ -59,6 +60,7 @@ from ..const import (  # noqa: TID252
     SETTINGS_PANEL_FILENAME,
     SETTINGS_PANEL_URL,
     SETTINGS_PANEL_VERSION,
+    VADeviceStyle,
 )
 from ..devices.attract import AttractManager  # noqa: TID252
 from ..helpers import get_integration_entries, get_master_config_entry  # noqa: TID252
@@ -112,6 +114,11 @@ from .plugins import (
     restore_plugin,
     save_new_plugin,
     save_plugin,
+)
+from .satellite_status import (
+    async_register_status_commands,
+    detect_device_style,
+    get_satellite_status,
 )
 from .timers import TimerManager
 
@@ -384,6 +391,8 @@ def _describe_field(
 
     if field.is_core:
         value = field.read(entry.data)
+        if field.key == CONF_DEVICE_STYLE and value is None:
+            value = VADeviceStyle.AUTO
         return result | {
             "selector": field.selector,
             "value": value,
@@ -603,6 +612,7 @@ class SettingsPanelManager:
         async_register_command(self.hass, handle_save_settings)
         async_register_command(self.hass, handle_test_attract)
         async_register_command(self.hass, handle_run_command)
+        async_register_status_commands(self.hass)
         async_register_command(self.hass, handle_get_intents)
         async_register_command(self.hass, handle_save_intents)
         async_register_command(self.hass, handle_get_plugins)
@@ -689,6 +699,10 @@ async def handle_get_settings(
                     "title": entry.title,
                     "is_master": _is_master(entry),
                     "preview": _get_preview(hass, entry),
+                    "detected_style": detect_device_style(hass, entry),
+                    "status": None
+                    if _is_master(entry)
+                    else get_satellite_status(hass, entry),
                     "fields": await describe_fields(entry),
                 }
                 for entry in _get_entries(hass)

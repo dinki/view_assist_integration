@@ -61,7 +61,7 @@ def _get_display(hass: HomeAssistant, entry_id: str) -> VAConfigEntry | None:
     return entry
 
 
-def _is_connected(hass: HomeAssistant, entry: VAConfigEntry) -> bool:
+def is_display_connected(hass: HomeAssistant, entry: VAConfigEntry) -> bool:
     """Return if the display of a satellite has an open connection.
 
     The known browser ids are kept after a display is gone, but Home Assistant clears
@@ -84,7 +84,7 @@ def _describe(hass: HomeAssistant, entry: VAConfigEntry) -> dict[str, Any]:
         "title": entry.title,
         "entity_id": get_sensor_entity_from_instance(hass, entry.entry_id),
         "path": sm.current_path if sm else None,
-        "connected": sm is not None and _is_connected(hass, entry),
+        "connected": sm is not None and is_display_connected(hass, entry),
         "screen": hass.data[DOMAIN].get(SCREEN_SIZES, {}).get(entry.entry_id),
     }
 
@@ -144,7 +144,7 @@ class Mirror:
     @callback
     def _check_connection(self, _now: Any) -> None:
         """Nothing is sent when a display loses its connection."""
-        if _is_connected(self._hass, self._entry) != self._was_connected:
+        if is_display_connected(self._hass, self._entry) != self._was_connected:
             self._send_status(VAEventType.STATUS_CHANGE)
 
     def _send_status(self, name: VAEventType) -> None:
