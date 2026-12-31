@@ -558,10 +558,10 @@ show_alert:
           max: 3600
           unit_of_measurement: seconds
     wake_screen:
-      name: "Wake the screen"
-      description: "Turn the screen on if it is off. Not done on satellites that are on do not disturb."
+      name: "Turn the screen on"
+      description: "Turn the screen on if it is off when the alert starts. A status icon alone never does this, and neither does an alert during do not disturb."
       required: false
-      default: true
+      default: false
       selector:
         boolean:
     urgent:

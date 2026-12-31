@@ -6,6 +6,7 @@ and cleared by the alerts manager, the same as those of an automation.
 
 import logging
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 import voluptuous as vol
@@ -25,14 +26,17 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
+from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.template import Template
 from homeassistant.helpers.trigger import (
     async_initialize_triggers,
     async_validate_trigger_config,
 )
+from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from ..const import DOMAIN  # noqa: TID252
@@ -55,26 +59,43 @@ KIND_ICON = "icon"
 PRESS_DOMAINS = ("button", "event", "input_button")
 # How long a test stays when the alert has no time of its own
 TEST_SECONDS = 15
+MAX_STOP_SECONDS = 24 * 60 * 60
+# What can have a template
+MESSAGE_TEXTS = ("header", "line1", "line2", "speech")
+
+
+class InvalidTemplate(vol.Invalid):
+    """A text has a template with a mistake."""
+
 
 _TEXT = vol.All(cv.string, vol.Strip)
+
+
+def _check_message_text(value: Any) -> str:
+    """Return a text, whose template must be right."""
+    text = _TEXT(value)
+    try:
+        cv.template(text)
+    except vol.Invalid as err:
+        raise InvalidTemplate(str(err)) from err
+    return text
+
+
 _TIMEOUT = vol.All(vol.Coerce(int), vol.Range(min=5, max=3600))
-_TRIGGERS = vol.All(
-    [
-        {
-            vol.Required("entity_id"): cv.entity_id,
-            # Empty means any state
-            vol.Optional("from", default=""): cv.string,
-            vol.Optional("to", default=""): cv.string,
-            vol.Optional("for", default=0): cv.positive_int,
-        }
-    ],
-    vol.Length(min=1),
-)
+_TRIGGER_LIST = [
+    {
+        vol.Required("entity_id"): cv.entity_id,
+        # Empty means any state
+        vol.Optional("from", default=""): cv.string,
+        vol.Optional("to", default=""): cv.string,
+        vol.Optional("for", default=0): cv.positive_int,
+    }
+]
+_TRIGGERS = vol.All(_TRIGGER_LIST, vol.Length(min=1))
 _MESSAGE = {
-    vol.Optional("header", default=""): _TEXT,
-    vol.Optional("line1", default=""): _TEXT,
-    vol.Optional("line2", default=""): _TEXT,
-    vol.Optional("speech", default=""): _TEXT,
+    # Any icon next to the text, which is not a status icon
+    vol.Optional("icon", default=""): _TEXT,
+    **{vol.Optional(key, default=""): _check_message_text for key in MESSAGE_TEXTS},
     vol.Optional("timeout", default=20): _TIMEOUT,
 }
 LOOK = {
@@ -86,9 +107,18 @@ LOOK = {
     vol.Optional("cameras", default=list): cv.entities_domain("camera"),
     # The name of an icon of the page Status and Launch Icons
     vol.Optional("status_icon", default=""): _TEXT,
-    vol.Optional("wake_screen", default=True): cv.boolean,
+    vol.Optional("wake_screen", default=False): cv.boolean,
     vol.Optional("urgent", default=False): cv.boolean,
 }
+
+
+def _check_stop(stop: dict[str, Any]) -> dict[str, Any]:
+    """Return a stop, which needs a time, a trigger or both."""
+    if not stop["after"] and not stop["triggers"]:
+        raise vol.Invalid("nothing stops the alert")
+    return stop
+
+
 ALERT_SCHEMA = vol.Schema(
     {
         vol.Optional("id"): cv.string,
@@ -98,14 +128,21 @@ ALERT_SCHEMA = vol.Schema(
         **LOOK,
         vol.Optional("stop", default=None): vol.Any(
             None,
-            {
-                vol.Required("triggers"): _TRIGGERS,
-                # Show something else after clearing the alert
-                vol.Optional("show", default=False): cv.boolean,
-                # The status icon to turn off, which can be of something else
-                vol.Optional("remove_icon", default=""): _TEXT,
-                **_MESSAGE,
-            },
+            vol.All(
+                {
+                    vol.Optional("triggers", default=list): _TRIGGER_LIST,
+                    # Seconds after the start, or 0 for no time
+                    vol.Optional("after", default=0): vol.All(
+                        vol.Coerce(int), vol.Range(min=0, max=MAX_STOP_SECONDS)
+                    ),
+                    # Show something else after clearing the alert
+                    vol.Optional("show", default=False): cv.boolean,
+                    # The status icon to turn off, which can be of something else
+                    vol.Optional("remove_icon", default=""): _TEXT,
+                    **_MESSAGE,
+                },
+                _check_stop,
+            ),
         ),
         # The shared alert that it was made from
         vol.Optional("source"): {
@@ -151,21 +188,20 @@ def _get_trigger_config(
 
 
 def _upgrade(alert: dict[str, Any]) -> dict[str, Any]:
-    """Return a stored alert, which could have any icon before it had a status icon."""
-    if "keep_icon" not in alert:
-        return alert
-    alert = {**alert}
-    icon = alert.pop("icon")
-    uses_icon = alert.pop("keep_icon") or alert["kind"] == KIND_ICON
-    alert["status_icon"] = icon if uses_icon else ""
+    """Return a stored alert of an earlier version with the settings of this one."""
+    alert = {"icon": "", **alert}
     if alert["stop"]:
-        stop = {**alert["stop"], "remove_icon": alert["status_icon"]}
-        stop.pop("icon", None)
-        alert["stop"] = stop
+        alert["stop"] = {"icon": "", "after": 0, **alert["stop"]}
+    if "keep_icon" in alert:
+        # The status icon was the same as the icon of the message
+        uses_icon = alert.pop("keep_icon") or alert["kind"] == KIND_ICON
+        alert["status_icon"] = alert["icon"] if uses_icon else ""
+        if alert["stop"]:
+            alert["stop"]["remove_icon"] = alert["status_icon"]
     return alert
 
 
-def _get_show_data(alert: dict[str, Any], picture: str) -> dict[str, Any]:
+def _get_show_data(alert: dict[str, Any]) -> dict[str, Any]:
     """Return what the show action needs for the start of an alert."""
     kind = alert["kind"]
     data = {
@@ -176,12 +212,14 @@ def _get_show_data(alert: dict[str, Any], picture: str) -> dict[str, Any]:
         "status_icon": alert["status_icon"],
     }
     if kind != KIND_ICON:
-        data["timeout"] = alert["timeout"]
+        stop = alert.get("stop")
+        # Without a status icon the screen is all that the time of the stop is for
+        uses_stop = stop and stop["after"] and not alert["status_icon"]
+        data["timeout"] = stop["after"] if uses_stop else alert["timeout"]
     if kind == KIND_CAMERA:
         data["cameras"] = alert["cameras"]
     if kind == KIND_MESSAGE:
-        data |= {key: alert[key] for key in ("header", "line1", "line2")}
-        data["icon"] = picture
+        data |= {key: alert[key] for key in ("icon", "header", "line1", "line2")}
     return {key: value for key, value in data.items() if value != ""}
 
 
@@ -190,7 +228,7 @@ def _get_stop_data(alert: dict[str, Any]) -> dict[str, Any] | None:
     stop = alert["stop"]
     keys = ["speech"]
     if stop["show"]:
-        keys += ["header", "line1", "line2"]
+        keys += ["icon", "header", "line1", "line2"]
     data = {key: stop[key] for key in keys if stop[key]}
     if not data:
         return None
@@ -220,6 +258,12 @@ class SavedAlertsManager:
             hass, 1, f"{DOMAIN}.saved_alerts"
         )
         self.alerts: dict[str, dict[str, Any]] = {}
+        # Alert id -> when its time is over. Kept over a restart
+        self._ends: dict[str, float] = {}
+        self._ends_store: Store[dict[str, float]] = Store(
+            hass, 1, f"{DOMAIN}.alert_ends"
+        )
+        self._unsub_ends: dict[str, CALLBACK_TYPE] = {}
         self._unsubs: dict[str, list[CALLBACK_TYPE]] = {}
         self._unsub_started: CALLBACK_TYPE | None = None
         self._unsub_test: CALLBACK_TYPE | None = None
@@ -234,6 +278,7 @@ class SavedAlertsManager:
         """Load the alerts, and watch their triggers once Home Assistant has started."""
         stored = await self._store.async_load() or {}
         self.alerts = {key: _upgrade(alert) for key, alert in stored.items()}
+        self._ends = await self._ends_store.async_load() or {}
         for command in (
             handle_get_alerts,
             handle_save_alert,
@@ -255,6 +300,9 @@ class SavedAlertsManager:
             self._unsub_started()
         if self._unsub_test:
             self._unsub_test()
+        for unsub in self._unsub_ends.values():
+            unsub()
+        self._unsub_ends.clear()
         for alert_id in list(self._unsubs):
             self._unwatch(alert_id)
         return True
@@ -266,6 +314,33 @@ class SavedAlertsManager:
             if self._was_starting and self._is_stop_state(alert):
                 # It stopped while Home Assistant was down
                 await self._async_undo(alert)
+        for alert_id in list(self._ends):
+            self._wait_for_end(alert_id)
+
+    async def _async_set_end(self, alert_id: str, seconds: int) -> None:
+        """Remember when the time of an alert is over, or forget it with 0 seconds."""
+        if unsub := self._unsub_ends.pop(alert_id, None):
+            unsub()
+        old_end = self._ends.pop(alert_id, None)
+        if seconds:
+            self._ends[alert_id] = dt_util.utcnow().timestamp() + seconds
+            self._wait_for_end(alert_id)
+        elif old_end is None:
+            return
+        await self._ends_store.async_save(self._ends)
+
+    def _wait_for_end(self, alert_id: str) -> None:
+        """Stop an alert when its time is over."""
+
+        async def _end(_now: datetime) -> None:
+            alert = self.alerts.get(alert_id)
+            await self._async_set_end(alert_id, 0)
+            # The user can have cleared it before
+            if alert and self._shown.is_active(alert["name"]):
+                await self._async_stop(alert)
+
+        seconds = max(0, self._ends[alert_id] - dt_util.utcnow().timestamp())
+        self._unsub_ends[alert_id] = async_call_later(self.hass, seconds, _end)
 
     def _is_stop_state(self, alert: dict[str, Any]) -> bool:
         """Return if something is in the state that stops an alert."""
@@ -287,7 +362,7 @@ class SavedAlertsManager:
             return
         self._unsubs[alert["id"]] = []
         parts = [(alert["triggers"], True)]
-        if alert["stop"]:
+        if alert["stop"] and alert["stop"]["triggers"]:
             parts.append((alert["stop"]["triggers"], False))
         for triggers, starts in parts:
             try:
@@ -356,12 +431,34 @@ class SavedAlertsManager:
         """Show an alert, because one of its triggers fired."""
         if not await self._shown.async_show(
             self._get_entity_ids(alert),
-            SHOW_SCHEMA(_get_show_data(alert, self.get_picture(alert))),
+            SHOW_SCHEMA(self._fill_in(_get_show_data(alert))),
         ):
             _LOGGER.warning("Alert %s was not shown on any satellite", alert["name"])
+        stop = alert["stop"]
+        await self._async_set_end(alert["id"], stop["after"] if stop else 0)
+
+    def _fill_in(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Return what is shown and said, with the templates of the texts filled in."""
+        data = {**data}
+        for key in MESSAGE_TEXTS:
+            if key not in data:
+                continue
+            try:
+                data[key] = str(
+                    Template(data[key], self.hass).async_render(parse_result=False)
+                )
+            except TemplateError as err:
+                _LOGGER.warning(
+                    "The template in the %s of alert %s failed: %s",
+                    key,
+                    data["name"],
+                    err,
+                )
+        return data
 
     async def _async_undo(self, alert: dict[str, Any], close: bool = True) -> list[str]:
         """Clear an alert that stops, and return the satellites where it was active."""
+        await self._async_set_end(alert["id"], 0)
         icon = alert["stop"]["remove_icon"]
         entity_ids = await self._shown.async_clear(
             alert["name"], close=close, leave_icon=icon != alert["status_icon"]
@@ -378,7 +475,9 @@ class SavedAlertsManager:
             alert, close=not (data and alert["stop"]["show"])
         )
         if data and entity_ids:
-            await self._shown.async_show(entity_ids, SHOW_SCHEMA(data), keep=False)
+            await self._shown.async_show(
+                entity_ids, SHOW_SCHEMA(self._fill_in(data)), keep=False
+            )
 
     def is_showing(self, alert: dict[str, Any]) -> bool:
         """Return if an alert shows on any satellite."""
@@ -400,6 +499,8 @@ class SavedAlertsManager:
         self.alerts[alert["id"]] = alert
         await self._store.async_save(self.alerts)
         await self._async_watch(alert)
+        if not alert["enabled"] or not alert["stop"] or not alert["stop"]["after"]:
+            await self._async_set_end(alert["id"], 0)
         if not alert["enabled"]:
             await self._shown.async_clear(alert["name"])
 
@@ -407,11 +508,13 @@ class SavedAlertsManager:
         """Delete an alert, and clear it."""
         alert = self.alerts.pop(alert_id)
         self._unwatch(alert_id)
+        await self._async_set_end(alert_id, 0)
         await self._store.async_save(self.alerts)
         await self._shown.async_clear(alert["name"])
 
     async def async_clear(self, alert_id: str) -> None:
         """Clear an alert everywhere."""
+        await self._async_set_end(alert_id, 0)
         await self._shown.async_clear(self.alerts[alert_id]["name"])
 
     async def async_test(self, alert: dict[str, Any]) -> bool:
@@ -422,9 +525,7 @@ class SavedAlertsManager:
         await self._shown.async_clear(TEST_ALERT, close=False)
         shown = await self._shown.async_show(
             self._get_entity_ids(alert),
-            SHOW_SCHEMA(
-                _get_show_data({**alert, "name": TEST_ALERT}, self.get_picture(alert))
-            ),
+            SHOW_SCHEMA(self._fill_in(_get_show_data({**alert, "name": TEST_ALERT}))),
         )
 
         async def _clear(_now: Any) -> None:
@@ -471,19 +572,19 @@ class SavedAlertsManager:
         start["sequence"] = [
             {
                 "action": f"{DOMAIN}.show_alert",
-                "data": {**_get_show_data(alert, self.get_picture(alert)), **target},
+                "data": {**_get_show_data(alert), **target},
             }
         ]
         choices = [start]
+        after = alert["stop"]["after"] if alert["stop"] else 0
         if alert["stop"]:
-            stop = get_part(alert["stop"]["triggers"], "stop")
-            stop["sequence"] = [
+            sequence: list[dict[str, Any]] = [
                 {"action": f"{DOMAIN}.clear_alert", "data": {"name": alert["name"]}}
             ]
             # Clearing an alert always removes its own icon
             icon, own_icon = alert["stop"]["remove_icon"], alert["status_icon"]
             if icon != own_icon:
-                stop["sequence"] += [
+                sequence += [
                     {
                         "action": f"{DOMAIN}.{action}",
                         "data": {"entity_id": entity_id, "status_item": item},
@@ -496,16 +597,21 @@ class SavedAlertsManager:
                     for entity_id in self._get_entity_ids(alert)
                 ]
             if data := _get_stop_data(alert):
-                stop["sequence"].append(
+                sequence.append(
                     {"action": f"{DOMAIN}.show_alert", "data": {**data, **target}}
                 )
-            choices.append(stop)
+            if after:
+                start["sequence"] += [{"delay": {"seconds": after}}, *sequence]
+            if alert["stop"]["triggers"]:
+                stop = get_part(alert["stop"]["triggers"], "stop")
+                choices.append({**stop, "sequence": sequence})
         return {
             "alias": alert["name"],
             "triggers": all_triggers,
             "conditions": [],
             "actions": [{"choose": choices}],
-            "mode": "queued",
+            # Another trigger must end the wait for the time
+            "mode": "restart" if after else "queued",
         }
 
 
@@ -531,8 +637,10 @@ def _validate(
     """Return an alert that was sent, after sending an error if it is wrong."""
     try:
         return schema(msg["alert"])
-    except vol.Invalid as err:
-        connection.send_error(msg["id"], "invalid_alert", str(err))
+    except vol.MultipleInvalid as err:
+        is_template = any(isinstance(item, InvalidTemplate) for item in err.errors)
+        code = "invalid_template" if is_template else "invalid_alert"
+        connection.send_error(msg["id"], code, str(err))
         return None
 
 

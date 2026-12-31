@@ -80,7 +80,7 @@ SHOW_FIELDS = {
     vol.Optional(ATTR_STATUS_ICON, default=""): cv.string,
     vol.Optional(ATTR_SPEECH, default=""): cv.string,
     vol.Optional(ATTR_TIMEOUT): cv.positive_int,
-    vol.Optional(ATTR_WAKE_SCREEN, default=True): cv.boolean,
+    vol.Optional(ATTR_WAKE_SCREEN, default=False): cv.boolean,
     vol.Optional(ATTR_URGENT, default=False): cv.boolean,
 }
 SHOW_SCHEMA = vol.Schema(SHOW_FIELDS)

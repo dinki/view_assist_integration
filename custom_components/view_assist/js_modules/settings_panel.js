@@ -267,6 +267,9 @@ const STYLES = `
   .mockup .alert-fields label.field > :is(input, select) { height: 56px; }
   /* Some pickers have their label inside, so the controls line up at the bottom */
   .mockup .alert-fields.even { align-items: end; }
+  .mockup .alert-after { display: flex; align-items: end; gap: 0.5em; }
+  .mockup .alert-after > * { flex: 1; min-width: 0; margin: 0; }
+  .mockup .alert-after select { height: 56px; }
   .mockup .alert-pick { display: block; position: relative; }
   .mockup .alert-pick select { height: 56px; padding-left: 3.4em; }
   .mockup .alert-pick ha-icon { --va-header-icon-size: 28px; --mdc-icon-size: 28px; position: absolute; left: 0.8em; top: calc(50% - 14px); display: flex;
@@ -4167,8 +4170,19 @@ const ALERT_KINDS = ["message", "camera", "icon"];
 const ALERT_BUILT_IN_ICONS = ["home", "weather", "camera", "music", "wake"];
 const ALERT_CATEGORIES = ["security", "house", "people", "weather", "other"];
 const ALERT_FILE_SIZE = 64 * 1024;
+const ALERT_UNITS = { seconds: 1, minutes: 60, hours: 3600 };
+const ALERT_MAX_AFTER = 24 * 3600;
+const ALERT_TEMPLATE_EXAMPLE = "{{ states('sensor.my_sensor') }}";
 const ALERT_WAITS = [0, 60, 300, 600, 1800, 3600];
 const createAlertTrigger = () => ({ entity_id: "", from: "", to: "", for: 0 });
+const createAlertStop = () => ({
+  triggers: [createAlertTrigger()], after: 0, show: false, remove_icon: "", icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20,
+});
+// What is in the code of an alert. The satellites are different in each home
+const createAlertCode = () => ({
+  name: "", triggers: [createAlertTrigger()], kind: "message", status_icon: "", icon: "",
+  header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, wake_screen: false, urgent: false, stop: null,
+});
 
 // The alerts that show something when something happens at home. A list, and the page
 // that edits one. An unsaved draft is kept while another page of the panel is shown
@@ -4178,7 +4192,7 @@ class AlertsPage {
   }
 
   get isDirty() {
-    return Boolean(this._draft) && !same(this._draft, this._saved);
+    return Boolean(this._draft) && (Boolean(this._codeError) || !same(this._draft, this._saved));
   }
 
   _text(key, values) {
@@ -4209,12 +4223,17 @@ class AlertsPage {
       return;
     }
     if (!this._draft || this._setup || this._share) return;
+    if (this._isCode) {
+      this._changed();
+      return;
+    }
     this._showStart();
     this._showStop();
   }
 
   forget() {
-    this._draft = this._saved = this._setup = this._share = undefined;
+    this._draft = this._saved = this._setup = this._share = this._codeError = undefined;
+    this._isCode = false;
   }
 
   leave() {
@@ -4352,13 +4371,11 @@ class AlertsPage {
   // A shared alert becomes a draft, whose devices are still to be chosen
   _openSetup(shared, isFile = false) {
     const { name, version, author } = shared;
-    const { icon: picture, keep_icon: keepsIcon, ...alert } = structuredClone(shared.alert);
-    const icon = picture && (keepsIcon || alert.kind === "icon") ? this._suggestIcon(picture) : undefined;
+    const { keep_icon: _keepsIcon, ...alert } = structuredClone(shared.alert);
+    const picture = this._getStatusIcon(shared.alert);
+    const icon = picture ? this._suggestIcon(picture) : undefined;
     alert.status_icon = icon?.name ?? "";
-    if (alert.stop) {
-      delete alert.stop.icon;
-      alert.stop.remove_icon = alert.status_icon;
-    }
+    if (alert.stop) alert.stop.remove_icon = alert.status_icon;
     const triggers = [...alert.triggers, ...(alert.stop?.triggers ?? [])].map((trigger) => {
       const { device, ask, ...states } = trigger;
       delete trigger.device;
@@ -4513,7 +4530,7 @@ class AlertsPage {
     const alert = structuredClone(this._draft);
     if (alert.stop) {
       alert.stop.triggers = alert.stop.triggers.filter((trigger) => trigger.entity_id);
-      if (!alert.stop.triggers.length) alert.stop = null;
+      if (!alert.stop.triggers.length && !alert.stop.after) alert.stop = null;
     }
     return alert;
   }
@@ -4752,9 +4769,13 @@ class AlertsPage {
   }
 
   _describeStop(alert) {
-    if (alert.stop) return this._describe(alert.stop.triggers);
-    if (alert.status_icon) return this._text("alert_stops_clear");
-    return this._text("alert_stops_after", { count: alert.timeout });
+    const { stop } = alert;
+    if (!stop && alert.status_icon) return this._text("alert_stops_clear");
+    const after = stop ? stop.after : alert.timeout;
+    return [
+      ...(after ? [this._text("alert_stops_after", { time: this._nameWait(after) })] : []),
+      ...(stop?.triggers.length ? [this._describe(stop.triggers)] : []),
+    ].join(` ${this._text("alert_or")} `);
   }
 
   _nameSatellites({ satellites }) {
@@ -4769,12 +4790,18 @@ class AlertsPage {
   _nameWait(seconds) {
     if (!seconds) return this._text("alert_right_away");
     if (seconds % 60) return this._text("alert_seconds", { count: seconds });
+    if (seconds % 3600 === 0) return seconds === 3600 ? this._text("alert_hour") : this._text("alert_hours", { count: seconds / 3600 });
     return seconds === 60 ? this._text("alert_minute") : this._text("alert_minutes", { count: seconds / 60 });
   }
 
+  // The name of the status icon of an alert, or its picture if the alert is shared
+  _getStatusIcon({ kind, icon, status_icon: name, keep_icon: keepsIcon }) {
+    return name || (keepsIcon || kind === "icon" ? icon : "");
+  }
+
   // How a status icon looks. A shared alert only has a picture, and an older alert has that as its name
-  _findIcon({ status_icon: name, icon }) {
-    if (!name) return icon ? { icon } : undefined;
+  _findIcon(name) {
+    if (!name) return undefined;
     if (name.startsWith("mdi:")) return { icon: name };
     const { newIcon } = this._setup ?? {};
     return this._icons.find((item) => item.name === name) ?? (newIcon?.name === name ? newIcon : this._builtIn[name] && { icon: this._builtIn[name] });
@@ -4809,7 +4836,7 @@ class AlertsPage {
     const box = create("span", "alert-pick");
     const draw = () => {
       box.querySelector("ha-icon")?.remove();
-      const look = this._findIcon({ status_icon: values[key] });
+      const look = this._findIcon(values[key]);
       const icon = createIcon(look?.icon ?? (values[key] ? "mdi:alert-circle-outline" : "mdi:cancel"));
       box.append(icon);
       if (look) styleIcon(icon, look);
@@ -4826,13 +4853,32 @@ class AlertsPage {
     return this._createLabel(label, box);
   }
 
+  // A text of the drawing. A template is filled in by Home Assistant, a moment after the last key
+  _createWords(tag, text) {
+    const element = create(tag, "", text);
+    if (!/\{[{%#]/.test(text ?? "")) return element;
+    this._filledIn ??= {};
+    element.textContent = this._filledIn[text] ?? "…";
+    setTimeout(async () => {
+      if (!element.isConnected) return;
+      try {
+        this._filledIn[text] = String(await this._panel._hass.callApi("POST", "template", { template: text }));
+      } catch (err) {
+        console.warn("View Assist alerts:", err.body?.message ?? err);
+        this._filledIn[text] = this._text("alert_wrong_template");
+      }
+      element.textContent = this._filledIn[text];
+    }, 500);
+    return element;
+  }
+
   // A drawing of what a satellite shows
   _createScreen(alert, className = "") {
     const screen = create("div", `alert-screen ${className}`);
     screen.setAttribute("aria-hidden", "true");
     const time = new Date().toLocaleTimeString(this._panel._hass.locale?.language, { hour: "numeric", minute: "2-digit" });
     const isIcon = alert.kind === "icon";
-    const look = this._findIcon(alert);
+    const look = this._findIcon(this._getStatusIcon(alert));
     const scene = create("div", isIcon ? "scene idle" : "scene");
     scene.append(create("div", "time", time.replace(/\s?[AP]M$/i, "")));
     if (alert.kind === "camera") {
@@ -4842,12 +4888,12 @@ class AlertsPage {
     } else if (!isIcon) {
       const box = create("div", "box");
       const words = create("div");
-      words.append(create("b", "", alert.header), create("div", "", alert.line1), create("div", "", alert.line2));
-      if (look) box.append(createIcon(look.icon));
+      words.append(this._createWords("b", alert.header), this._createWords("div", alert.line1), this._createWords("div", alert.line2));
+      if (alert.icon) box.append(createIcon(alert.icon));
       box.append(words);
       scene.append(box);
     }
-    if (look && (isIcon || alert.status_icon || alert.keep_icon)) {
+    if (look) {
       const small = create("div", "small");
       const icon = createIcon(look.icon);
       styleIcon(icon, look);
@@ -4859,10 +4905,7 @@ class AlertsPage {
   }
 
   _open(alert) {
-    this._saved = alert ?? {
-      name: "", enabled: true, satellites: [], triggers: [createAlertTrigger()], kind: "message", status_icon: "",
-      header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, wake_screen: true, urgent: false, stop: null,
-    };
+    this._saved = alert ?? { ...createAlertCode(), icon: "mdi:bell", enabled: true, satellites: [] };
     this._draft = structuredClone(this._saved);
     this._stop = this._draft.stop;
     this._showEditor();
@@ -4882,9 +4925,16 @@ class AlertsPage {
     const title = create("div", "title");
     this._testButton = create("button", "outlined", this._text("alert_test"));
     this._testButton.addEventListener("click", () => this._test());
+    const toggle = create("button", "outlined", this._text(this._isCode ? "icon_show_form" : "icon_show_code"));
+    toggle.addEventListener("click", () => {
+      if (this._codeError) return;
+      this._isCode = !this._isCode;
+      this._showEditor();
+    });
     title.append(
       createIconButton("mdi:arrow-left", this._text("alert_back"), () => this.leave()),
       create("h2", "", this._saved.name || this._text("alert_new")),
+      toggle,
       this._testButton,
     );
     const name = this._createInput("alert_name", draft, "name", "alert_name_hint");
@@ -4897,9 +4947,9 @@ class AlertsPage {
     this._stopBox = create("section", "editor");
     this._preview = create("section", "editor");
     const about = create("section", "editor");
-    about.append(name, create("div", "label", this._text("alert_satellites")), chips);
+    about.append(...(this._isCode ? [] : [name]), create("div", "label", this._text("alert_satellites")), chips);
     const space = create("div", "alert-setup");
-    space.append(this._preview, about, this._start, this._stopBox);
+    space.append(this._preview, about, ...(this._isCode ? [this._createCode()] : [this._start, this._stopBox]));
     this._question = create("div");
 
     this._status = create("span", "status");
@@ -4924,10 +4974,97 @@ class AlertsPage {
     footer.append(this._saveButton);
 
     this._page.replaceChildren(title, space, this._question, footer);
-    this._showStart();
-    this._showStop();
+    if (!this._isCode) {
+      this._showStart();
+      this._showStop();
+    }
     this._showPreview();
     this._updateStatus();
+  }
+
+  // The alert as text, to share it. Settings that were not changed are left out
+  _createCode() {
+    // The text is made again from the draft, so a mistake in it is gone
+    this._codeError = undefined;
+    const shorten = (values, base, always) =>
+      Object.fromEntries(Object.keys(base).filter((key) => always.includes(key) || !same(values[key], base[key])).map((key) => [key, values[key]]));
+    const shortenTriggers = (triggers) => triggers.map((trigger) => shorten(trigger, createAlertTrigger(), ["entity_id"]));
+    const code = shorten(this._draft, createAlertCode(), ["name", "triggers", "kind"]);
+    if (code.kind !== "message") delete code.icon;
+    code.triggers = shortenTriggers(code.triggers);
+    if (code.stop) {
+      code.stop = shorten(code.stop, createAlertStop(), ["triggers"]);
+      code.stop.triggers = shortenTriggers(code.stop.triggers);
+      if (!code.stop.triggers.length) delete code.stop.triggers;
+    }
+    const box = create("section", "editor");
+    box.append(create("div", "hint", this._text("alert_code_hint")), this._createYaml(code, "alert_wrong_code", (value) => this._readCode(value)));
+    return box;
+  }
+
+  // Takes over the settings in the code, or returns what is wrong with it
+  _readCode(code) {
+    try {
+      // The draft is changed in place, because the buttons of the page use it
+      Object.assign(this._draft, this._readSettings(code, createAlertCode()));
+    } catch (err) {
+      return err.message;
+    }
+    this._stop = this._draft.stop;
+    return undefined;
+  }
+
+  // Returns the settings with what is missing filled in. The error is shown to the user
+  _readSettings(code, base) {
+    if (!code || typeof code !== "object" || Array.isArray(code)) throw new Error(this._text("alert_wrong_code"));
+    for (const [name, entered] of Object.entries(code)) {
+      if (!Object.hasOwn(base, name)) throw new Error(this._text("icon_unknown_setting", { name }));
+      if (entered === null) continue;
+      const type = typeof base[name];
+      // A state such as 5 or true is text here
+      const value = type === "string" && ["number", "boolean"].includes(typeof entered) ? String(entered) : entered;
+      let isRight = typeof value === type;
+      if (name === "kind") isRight = ALERT_KINDS.includes(value);
+      else if (name === "cameras") isRight = Array.isArray(value) && value.every((id) => /^camera\.\w+$/.test(id));
+      else if (name === "triggers") isRight = Array.isArray(value) && value.length > 0;
+      else if (type === "number") isRight = Number.isInteger(value) && value >= 0;
+      if (!isRight) throw new Error(this._text("icon_wrong_setting", { name }));
+      if (name === "triggers") base[name] = value.map((trigger) => this._readSettings(trigger, createAlertTrigger()));
+      else if (name === "stop") base[name] = this._readSettings(value, { ...createAlertStop(), ...(value.after && { triggers: [] }) });
+      else base[name] = value;
+    }
+    return base;
+  }
+
+  // The YAML editor of Home Assistant. read takes over the value, or returns what is wrong with it
+  _createYaml(value, wrong, read) {
+    return this._createLoaded("ha-yaml-editor", { object: {} }, (editor) => {
+      editor.defaultValue = value;
+      editor.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        const { value: entered, isValid } = event.detail;
+        this._codeError = isValid ? read(entered) : this._text(wrong);
+        this._changed();
+      });
+    });
+  }
+
+  // An element of Home Assistant that is only loaded with the selector that uses it
+  _createLoaded(tag, selector, setUp) {
+    const box = create("div");
+    const loader = create("ha-selector");
+    loader.hidden = true;
+    loader.hass = this._panel._hass;
+    loader.selector = selector;
+    box.append(loader);
+    customElements.whenDefined(tag).then(() => {
+      const element = create(tag);
+      element.hass = this._panel._hass;
+      setUp(element);
+      this._panel._selectors.push(element);
+      box.replaceChildren(element);
+    });
+    return box;
   }
 
   _showChips(chips) {
@@ -5047,6 +5184,7 @@ class AlertsPage {
         show();
       });
       const parts = [this._createFields(entity, ...(entityId ? [...this._createStates(trigger), this._createWait(trigger)] : []))];
+      if (entityId && !/^(event|button|input_button)\./.test(entityId)) parts.push(create("div", "hint", this._text("alert_state_hint")));
       if (triggers.length > 1) {
         const remove = create("button", "link", this._text("alert_remove_trigger"));
         remove.addEventListener("click", () => {
@@ -5083,13 +5221,42 @@ class AlertsPage {
       if (types.length < 2 && !trigger.to) return [];
       return [this._createSelect("alert_event_type", [["", this._text("alert_any")], ...types.map((type) => [type, type])], trigger.to, (value) => (trigger.to = value))];
     }
-    return ["to", "from"].map((key) =>
+    const fields = ["to", "from"].map((key) =>
       this._createSelector(`alert_${key}`, { state: { entity_id: entityId } }, trigger[key], (value) => (trigger[key] = value)),
     );
+    if (domain === "sensor") this._addSeenStates(entityId, fields);
+    return fields;
+  }
+
+  // Home Assistant does not know the states of most sensors with text, so those of the last week are offered
+  async _addSeenStates(entityId, fields) {
+    const { states, callWS } = this._panel._hass;
+    const { unit_of_measurement: unit, state_class: isNumber, options } = states[entityId]?.attributes ?? {};
+    if (unit || isNumber || options) return;
+    this._seenStates ??= {};
+    try {
+      this._seenStates[entityId] ??= await callWS({
+        type: "history/history_during_period",
+        start_time: new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString(),
+        entity_ids: [entityId],
+        minimal_response: true,
+        no_attributes: true,
+      });
+    } catch (err) {
+      // The user can still type a state
+      console.error("View Assist alerts:", err);
+      return;
+    }
+    const seen = [...new Set((this._seenStates[entityId][entityId] ?? []).map(({ s }) => s))].filter((state) => state && !["unknown", "unavailable"].includes(state));
+    // A sensor with this many has no fixed states
+    if (!seen.length || seen.length > 30) return;
+    const extra = seen.sort().map((state) => ({ value: state, label: state }));
+    fields.forEach((field) => (field.selector = { state: { entity_id: entityId, extra_options: extra } }));
   }
 
   _createMessage(values) {
     return [
+      this._createSelector("alert_icon", { icon: {} }, values.icon, (value) => (values.icon = value)),
       this._createInput("alert_header", values, "header"),
       this._createInput("alert_line1", values, "line1"),
       this._createInput("alert_line2", values, "line2"),
@@ -5115,6 +5282,7 @@ class AlertsPage {
       chip.addEventListener("click", () => {
         draft.kind = kind;
         show();
+        this._showStop();
         this._start.querySelector(`[aria-label="${this._text("alert_kind")}"] [aria-pressed="true"]`).focus({ preventScroll: true });
         this._changed();
       });
@@ -5128,8 +5296,9 @@ class AlertsPage {
       icon: () => [],
     }[draft.kind]();
     parts.push(this._createInput("alert_speech", draft, "speech", "alert_speech_hint"));
-    if (draft.kind !== "icon") parts.push(this._createTimeout(draft));
+    if (this._usesTimeout(draft)) parts.push(this._createTimeout(draft));
     const picker = this._createIconPicker("alert_status_icon", draft, "status_icon", (old) => {
+      if (draft.stop?.after && !old !== !draft.status_icon) show();
       // The stop turns off the same icon, unless another was chosen there
       if (this._stop?.remove_icon !== old) return;
       this._stop.remove_icon = draft.status_icon;
@@ -5142,9 +5311,60 @@ class AlertsPage {
       create("div", "label", this._text("alert_kind")),
       kinds,
       this._createFields(...parts),
+      create("div", "hint", this._text("alert_template_hint", { example: ALERT_TEMPLATE_EXAMPLE })),
       this._createFields(picker),
       create("div", "hint", this._text("alert_status_icon_hint")),
     ]);
+  }
+
+  // Without a status icon, the time of the stop is also that of the screen
+  _usesTimeout({ kind, stop, status_icon: icon }) {
+    return kind !== "icon" && !(stop?.after && !icon);
+  }
+
+  // What stops the alert: a time, a device or both
+  _createStopChoice(stop) {
+    const chosen = !stop.after ? "device" : stop.triggers.length ? "both" : "after";
+    const choices = ["after", "device", "both"].map((choice) => [choice, this._text(`alert_stop_${choice}`)]);
+    const select = this._createSelect("alert_stop_when", choices, chosen, (choice) => {
+      // What was filled in comes back when it is chosen again
+      if (stop.triggers.length) this._stopTriggers = stop.triggers;
+      if (stop.after) this._stopAfter = stop.after;
+      stop.triggers = choice === "after" ? [] : stop.triggers.length ? stop.triggers : this._stopTriggers ?? [createAlertTrigger()];
+      stop.after = choice === "device" ? 0 : stop.after || this._stopAfter || 60;
+      this._showStart();
+      this._showStop();
+    });
+    return this._createFields(select, ...(stop.after ? [this._createAfter(stop)] : []));
+  }
+
+  _createAfter(stop) {
+    let unit = Object.keys(ALERT_UNITS).findLast((name) => stop.after % ALERT_UNITS[name] === 0) ?? "seconds";
+    const input = create("input");
+    input.type = "number";
+    input.min = 1;
+    input.value = stop.after / ALERT_UNITS[unit];
+    const change = () => {
+      // Not 0, which means that there is no time
+      stop.after = Number(input.value) * ALERT_UNITS[unit] || -1;
+      this._changed();
+    };
+    input.addEventListener("input", change);
+    const select = create("select");
+    select.setAttribute("aria-label", this._text("alert_unit"));
+    select.append(...Object.keys(ALERT_UNITS).map((name) => {
+      const option = create("option", "", this._text(`alert_unit_${name}`));
+      option.value = name;
+      return option;
+    }));
+    select.value = unit;
+    select.addEventListener("change", () => {
+      unit = select.value;
+      change();
+    });
+    const box = create("div", "field alert-after");
+    box.append(this._createLabel("alert_after", input), select);
+    return box;
   }
 
   _showStop() {
@@ -5153,17 +5373,20 @@ class AlertsPage {
     const title = create("div", "line");
     title.append(create("h3", "grow", this._text("alert_stop")), createSwitch(this._text("alert_stop_use"), Boolean(draft.stop), (isOn) => {
       // What was filled in comes back when it is turned on again
-      this._stop ??= { triggers: [createAlertTrigger()], show: false, remove_icon: draft.status_icon, header: "", line1: "", line2: "", speech: "", timeout: 20 };
+      this._stop ??= { ...createAlertStop(), remove_icon: draft.status_icon };
       draft.stop = isOn ? this._stop : null;
+      if (this._stop.after) this._showStart();
       show();
       this._stopBox.querySelector("button.switch").focus();
       this._changed();
     }));
-    const parts = [title, create("div", "hint", this._text("alert_stop_hint"))];
+    const parts = [title, create("div", "hint", this._text(draft.stop ? "alert_stop_hint" : draft.kind === "icon" ? "alert_stop_off_icon_hint" : "alert_stop_off_hint"))];
     if (draft.stop) {
       const { stop } = draft;
       parts.push(
-        ...this._createTriggers(stop.triggers, show),
+        this._createStopChoice(stop),
+        ...(stop.after ? [create("div", "hint", this._text("alert_after_hint"))] : []),
+        ...(stop.triggers.length ? this._createTriggers(stop.triggers, show) : []),
         this._createFields(
           this._createSelect("alert_then", [["clear", this._text("alert_then_clear")], ["show", this._text("alert_then_show")]], stop.show ? "show" : "clear", (value) => {
             stop.show = value === "show";
@@ -5188,7 +5411,8 @@ class AlertsPage {
       this._createToggle("alert_urgent", "alert_urgent_hint", draft.urgent, (value) => (draft.urgent = value)),
     );
     const about = create("div", "alert-about");
-    about.append(this._screen, toggles);
+    // In the code they are settings as any other
+    about.append(this._screen, ...(this._isCode ? [] : [toggles]));
     this._preview.replaceChildren(create("h3", "", this._text("alert_preview")), about);
   }
 
@@ -5199,11 +5423,11 @@ class AlertsPage {
     this._updateStatus();
   }
 
-  _updateStatus(text, failed = false) {
+  _updateStatus(text = this._codeError, failed = Boolean(this._codeError)) {
     this._status.textContent = text ?? this._text(this.isDirty ? "unsaved" : "no_changes");
     this._status.classList.toggle("failed", failed);
-    this._saveButton.disabled = (!this.isDirty && !this._setup) || Boolean(this._isSending);
-    this._testButton.disabled = Boolean(this._isSending);
+    this._saveButton.disabled = (!this.isDirty && !this._setup) || Boolean(this._codeError) || Boolean(this._isSending);
+    this._testButton.disabled = Boolean(this._codeError) || Boolean(this._isSending);
     // These are made from what is saved
     [this._convertButton, this._shareButton].filter(Boolean).forEach((button) => (button.disabled = this.isDirty || Boolean(this._isSending)));
   }
@@ -5219,9 +5443,10 @@ class AlertsPage {
     if (kind === "message" && isBlank(draft)) return "alert_need_text";
     if (kind === "camera" && !cameras.length) return "alert_need_camera";
     if (kind === "icon" && !icon) return "alert_need_icon";
-    if (kind !== "icon" && isWrongTime(draft)) return "alert_need_time";
+    if (this._usesTimeout(isTest ? { ...draft, stop: null } : draft) && isWrongTime(draft)) return "alert_need_time";
     if (isTest || !stop) return undefined;
-    if (stop.triggers.some((trigger) => !trigger.entity_id)) return "alert_need_stop";
+    if (stop.after && (!Number.isInteger(stop.after) || stop.after < 5 || stop.after > ALERT_MAX_AFTER)) return "alert_need_after";
+    if (stop.triggers.some((trigger) => !trigger.entity_id) || (!stop.after && !stop.triggers.length)) return "alert_need_stop";
     if (stop.show && isBlank(stop)) return "alert_need_stop_text";
     if (stop.show && isWrongTime(stop)) return "alert_need_time";
     return undefined;
@@ -5283,7 +5508,7 @@ class AlertsPage {
     } catch (err) {
       console.error("View Assist alerts:", err);
       this._isSending = false;
-      const key = { name_taken: "alert_name_taken", not_shown: "alert_not_shown" }[err.code] ?? "save_failed";
+      const key = { name_taken: "alert_name_taken", not_shown: "alert_not_shown", invalid_template: "alert_wrong_template" }[err.code] ?? "save_failed";
       this._updateStatus(this._text(key), true);
       return false;
     }
@@ -5329,15 +5554,9 @@ class StatusIconsPage extends AlertsPage {
     return this._panel._call({ type: `${DOMAIN}/status_icons/${command}`, ...data });
   }
 
-  get isDirty() {
-    return super.isDirty || Boolean(this._codeError);
-  }
-
   forget() {
     super.forget();
-    this._isCode = false;
     this._isActionYaml = false;
-    this._codeError = undefined;
   }
 
   leave() {
@@ -5525,37 +5744,6 @@ class StatusIconsPage extends AlertsPage {
     );
     const box = this._createYaml(code, "icon_wrong_code", (value) => this._readCode(value));
     return [create("div", "hint", this._text("icon_code_hint")), box];
-  }
-
-  // The YAML editor of Home Assistant. read takes over the value, or returns what is wrong with it
-  _createYaml(value, wrong, read) {
-    return this._createLoaded("ha-yaml-editor", { object: {} }, (editor) => {
-      editor.defaultValue = value;
-      editor.addEventListener("value-changed", (event) => {
-        event.stopPropagation();
-        const { value: entered, isValid } = event.detail;
-        this._codeError = isValid ? read(entered) : this._text(wrong);
-        this._changed();
-      });
-    });
-  }
-
-  // An element of Home Assistant that is only loaded with the selector that uses it
-  _createLoaded(tag, selector, setUp) {
-    const box = create("div");
-    const loader = create("ha-selector");
-    loader.hidden = true;
-    loader.hass = this._panel._hass;
-    loader.selector = selector;
-    box.append(loader);
-    customElements.whenDefined(tag).then(() => {
-      const element = create(tag);
-      element.hass = this._panel._hass;
-      setUp(element);
-      this._panel._selectors.push(element);
-      box.replaceChildren(element);
-    });
-    return box;
   }
 
   // Takes over the settings in the code, or returns what is wrong with it
