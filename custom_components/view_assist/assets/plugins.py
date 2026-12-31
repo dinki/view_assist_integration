@@ -1,6 +1,5 @@
 """HACS plugin management for View Assist."""
 
-from dataclasses import dataclass
 import logging
 from typing import Any
 
@@ -14,34 +13,6 @@ from ..typed import VAConfigEntry  # noqa: TID252
 HACS_DOMAIN = "hacs"
 MARKETPLACE_DOMAIN = "marketplace"
 _LOGGER = logging.getLogger(__name__)
-
-
-@dataclass
-class Plugin:
-    """Represents a HACS plugin for View Assist."""
-
-    name: str
-    respository_id: str
-    version: str
-
-
-REQUIRED_PLUGINS = [
-    Plugin(
-        name="card-mod",
-        respository_id="190927524",
-        version="v4.2.1",
-    ),
-    Plugin(
-        name="button-card",
-        respository_id="146194325",
-        version="v7.0.1",
-    ),
-    Plugin(
-        name="layout-card",
-        respository_id="156434866",
-        version="v2.4.7",
-    ),
-]
 
 
 class PluginManager:

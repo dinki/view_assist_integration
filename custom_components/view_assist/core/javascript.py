@@ -19,6 +19,19 @@ _LOGGER = logging.getLogger(__name__)
 JS_URL = f"/{URL_BASE}/js"
 
 
+async def async_register_js_path(hass: HomeAssistant) -> None:
+    """Register the folder with scripts and images if not already registered."""
+    try:
+        path = Path(hass.config.path(f"custom_components/{DOMAIN}/js_modules"))
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(JS_URL, path, False)]
+        )
+        _LOGGER.debug("Registered resource path from %s", path)
+    except RuntimeError:
+        # Runtime error is likley this is already registered.
+        _LOGGER.debug("Resource path already registered")
+
+
 class JSModuleRegistration:
     """Register Javascript modules."""
 
@@ -39,7 +52,7 @@ class JSModuleRegistration:
         # Remove previous registration - can be removed after this version
         await self.async_unregister(URL_BASE)
 
-        await self._async_register_path()
+        await async_register_js_path(self.hass)
         if self.resource_mode == MODE_STORAGE:
             await self._async_wait_for_lovelace_resources()
         return True
@@ -49,19 +62,6 @@ class JSModuleRegistration:
         if self.resource_mode == MODE_STORAGE:
             await self.async_unregister()
         return True
-
-    # install card resources
-    async def _async_register_path(self):
-        """Register resource path if not already registered."""
-        try:
-            path = Path(self.hass.config.path(f"custom_components/{DOMAIN}/js_modules"))
-            await self.hass.http.async_register_static_paths(
-                [StaticPathConfig(JS_URL, path, False)]
-            )
-            _LOGGER.debug("Registered resource path from %s", path)
-        except RuntimeError:
-            # Runtime error is likley this is already registered.
-            _LOGGER.debug("Resource path already registered")
 
     async def _async_wait_for_lovelace_resources(self) -> None:
         """Wait for lovelace resources to have loaded."""

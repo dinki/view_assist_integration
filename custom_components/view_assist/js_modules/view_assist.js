@@ -3,7 +3,7 @@ import { addAnimations, styleIcon } from "./status_icon.js?v=0.1.0";
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc25"
+const version = "1.0.32-rc26"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
@@ -555,17 +555,6 @@ class ViewAssist {
 
   }
 
-  missingModules() {
-    let missingModules = []
-    const modules = ['button-card', 'layout-card', 'card-mod']
-    modules.forEach((module) => {
-      if (!customElements.get(module)) {
-        missingModules.push(module)
-      }
-    })
-    return missingModules
-  }
-
   async load_notice_texts() {
     if (this.notice_text) return;
     const localize = await this._hass.loadBackendTranslation("selector", "view_assist");
@@ -629,12 +618,6 @@ class ViewAssist {
           } else {
             browserId.className = "choice";
             vadiv.append(...this.create_notice_choice(browserId));
-          }
-          const missingModules = this.missingModules();
-          if (missingModules.length > 0) {
-            vadiv.insertAdjacentHTML("beforeend", '<p class="missingResources" style="background-color: rgba(126, 3, 3, 0.8);">Missing resources! You must install these before continuing or View Assist will not work.</br>' + missingModules.join(", ") + '</p>');
-          } else if (is_display) {
-            vadiv.innerHTML += '<p class="noMissingResources" style="background-color: rgba(3, 126, 3, 0.8);">Base required resources are detected!</p>';
           }
           browserId.shadowRoot.appendChild(vadiv);
 

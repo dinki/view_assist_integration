@@ -29,6 +29,11 @@ GITHUB_BRANCH = "dev-intent"
 GITHUB_DEV_BRANCH = "dev"
 GITHUB_TOKEN_FILE = "github.token"
 DASHBOARD_VIEWS_GITHUB_PATH = "View Assist dashboard and views"
+# TEMPORARY: get the views from the new cards until dev-cards is merged
+VIEWS_GITHUB_BRANCH = "dev-cards"
+VIEWS_GITHUB_PATH = "View_Assist_cards"
+# These have an empty file on that branch, which would stop the install
+VIEWS_WITHOUT_CARD = ("infopic",)
 BLUEPRINT_GITHUB_PATH = "View_Assist_custom_sentences"
 PLUGINS_GITHUB_PATH = "View_Assist_plugins"
 ALERTS_GITHUB_PATH = "View_Assist_alerts"
@@ -60,7 +65,7 @@ JSMODULES = [
     {
         "name": "View Assist Helper",
         "filename": "view_assist.js",
-        "version": "1.0.32-rc25",
+        "version": "1.0.32-rc26",
     },
     {
         "name": "View Assist Card",
@@ -70,7 +75,7 @@ JSMODULES = [
 ]
 SETTINGS_PANEL_URL = "view-assist-settings"
 SETTINGS_PANEL_FILENAME = "settings_panel.js"
-SETTINGS_PANEL_VERSION = "0.38.2"
+SETTINGS_PANEL_VERSION = "0.39.3"
 
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120

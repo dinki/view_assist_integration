@@ -125,9 +125,31 @@ const STYLES = `
   .bezel .cover:hover { background: none; box-shadow: 0 0 0 0.2em var(--primary-color); }
   .device .line { margin: 0.5em 0 0; }
   .device .name { font-size: 1.1em; font-weight: 500; overflow-wrap: anywhere; }
-  .satellite-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr)); gap: 0.6em; margin: 0.8em 0 1.2em; }
-  .satellite-types button { text-align: left; }
-  .satellite-types .hint { font-weight: normal; }
+  .setup-types { display: grid; gap: 0.6em; margin: 0.8em 0; }
+  .setup-types button { display: flex; align-items: center; gap: 1em; padding: 1em; text-align: left; border: thin solid var(--divider-color); }
+  .setup .setup-types button.recommended { border-color: var(--primary-color); }
+  .setup-types ha-icon { flex: none; --mdc-icon-size: 2em; }
+  .setup h2:focus, .setup h3:focus { outline: none; }
+  .setup .progress { display: flex; gap: 0.4em; margin-bottom: 0.8em; }
+  .setup .progress i { flex: 1; height: 0.3em; border-radius: 0.15em; background: var(--divider-color); }
+  .setup .progress i.on { background: var(--primary-color); }
+  .setup .intro { margin-bottom: 1em; }
+  .setup h2 + div, .setup h3 + div { margin-top: 0.8em; }
+  .setup .check.done > ha-icon { color: var(--success-color); }
+  .setup .check.problem > ha-icon { color: var(--warning-color); }
+  .setup .check > a { flex: none; }
+  .setup a { color: var(--primary-color); }
+  .setup details a { display: inline-block; padding-bottom: 0.8em; }
+  .setup details p { margin: 0 0 0.6em; }
+  .setup li { margin: 0.6em 0; line-height: 1.5; }
+  .setup .address { display: flex; flex-wrap: wrap; align-items: center; gap: 1em; margin: 1em 0; }
+  .setup .address .code { flex: 1 1 14em; padding: 0.8em; border-radius: 0.5em; background: var(--secondary-background-color); font-size: 1.2em; }
+  .setup .scan { text-align: center; }
+  /* Dark on light in every theme, as not every camera reads the reverse */
+  .setup .scan ha-selector { display: block; padding: 0.6em; border-radius: 0.5em; background: white;
+    --rgb-primary-text-color: 0, 0, 0; --rgb-card-background-color: 255, 255, 255; --primary-text-color: #000000; --card-background-color: #ffffff; }
+  .setup .field input { max-width: 26em; }
+  .setup .field ha-selector { display: block; max-width: 26em; }
   .remove { max-width: 32em; text-align: center; }
   .remove .primary { margin-left: 0.6em; }
   .remove > div + div { margin-top: 0.6em; }
@@ -2227,9 +2249,21 @@ class MirrorPage {
 
 // Turns the intents of View Assist on or off. Unsaved changes are kept while another
 // page of the panel is shown
-const SATELLITE_TYPES = ["vaca", "view_audio", "audio_only"];
+const SATELLITE_TYPES = {
+  group_displays: [
+    ["vaca", "mdi:tablet"],
+    ["view_audio", "mdi:monitor"],
+  ],
+  group_voice: [["audio_only", "mdi:microphone"]],
+};
+const SETUP_INTERVAL = 3000;
+const APP_PATH = "/va-app";
+const APP_GUIDE = "https://github.com/msp1974/ViewAssist_Companion_App/wiki/Getting-Started";
+const APP_DEVICES = "https://github.com/msp1974/ViewAssist_Companion_App#-device-compatibility";
+const DISPLAY_GUIDES = "https://dinki.github.io/View-Assist/docs/viewassist-setup/display-devices";
+const CHECK_ICONS = { done: "mdi:check-circle", waiting: "mdi:timer-sand", problem: "mdi:alert-circle" };
 
-// Adds a satellite with the same setup form as the page of the integration
+// Leads through the setup of a satellite, step by step for each type of device
 class AddSatellitePage {
   constructor(panel) {
     this._panel = panel;
@@ -2239,29 +2273,34 @@ class AddSatellitePage {
     return this._panel._text(key, values);
   }
 
-  render(main) {
-    const page = create("div", "mockup");
-    const types = create("div", "satellite-types");
-    types.setAttribute("role", "group");
-    types.setAttribute("aria-label", this._text("satellite_type"));
-    this._form = create("div");
-    const buttons = SATELLITE_TYPES.map((type) => {
-      const button = create("button", "outlined");
-      button.setAttribute("aria-pressed", false);
-      button.append(
-        create("div", "", this._panel._hass.localize(`component.${DOMAIN}.selector.type_selector.options.${type}`)),
-        create("div", "hint", this._text(`satellite_type_${type}`))
-      );
-      button.addEventListener("click", () => {
-        buttons.forEach((item) => item.setAttribute("aria-pressed", item === button));
-        this._choose(type);
-      });
-      return button;
+  render(main, isFirst = false) {
+    this._isFirst = isFirst;
+    this._page = create("div", isFirst ? "setup" : "mockup setup");
+    main.append(this._page);
+    this._showTypes();
+    this._refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) this._refresh();
+    }, SETUP_INTERVAL);
+    this._panel._stops.push(() => {
+      clearInterval(timer);
+      this._cancel();
+      this._page = this._update = undefined;
     });
-    types.append(...buttons);
-    page.append(create("h2", "", this._text("add_satellite")), create("p", "intro", this._text("satellite_type")), types, this._form);
-    main.append(page);
-    this._panel._stops.push(() => this._cancel());
+  }
+
+  // What is ready in Home Assistant, and the devices it can reach
+  async _refresh() {
+    if (this._isRefreshing) return;
+    this._isRefreshing = true;
+    try {
+      this._info = await this._panel._hass.callWS({ type: `${DOMAIN}/onboarding/get` });
+      this._update?.();
+    } catch (err) {
+      // Home Assistant may be restarting. The next try is soon
+      console.debug("View Assist setup:", err);
+    }
+    this._isRefreshing = false;
   }
 
   // Home Assistant keeps a setup that was started until it is finished or cancelled
@@ -2275,72 +2314,538 @@ class AddSatellitePage {
     this._panel._hass.callApi("DELETE", `config/config_entries/flow/${flowId}`).catch((err) => console.debug("View Assist setup:", err));
   }
 
-  async _choose(type) {
-    this._cancel();
-    const choice = (this._choice = {});
-    this._form.replaceChildren();
-    try {
-      const { flow_id: flowId } = await this._panel._hass.callApi("POST", "config/config_entries/flow", { handler: DOMAIN });
-      // Another type was chosen, or the page was left
-      if (choice !== this._choice) {
-        this._drop(flowId);
-        return;
-      }
-      this._flowId = flowId;
-      const step = await this._send({ type });
-      if (choice !== this._choice) return;
-      if (step.type !== "form") throw new Error(step.reason || step.type);
-      this._showForm(step.data_schema);
-    } catch (err) {
-      if (choice !== this._choice) return;
-      console.error("View Assist setup:", err);
-      this._form.replaceChildren(create("div", "error", this._text("satellite_form_failed")));
-    }
-  }
-
   _send(data) {
     return this._panel._hass.callApi("POST", `config/config_entries/flow/${this._flowId}`, data);
   }
 
-  _showForm(schema) {
-    const values = {};
-    const errors = {};
+  // Starts the setup of a type. The result is its form, or nothing if the page was left
+  async _open(type) {
+    this._cancel();
+    const choice = (this._choice = {});
+    const { flow_id: flowId } = await this._panel._hass.callApi("POST", "config/config_entries/flow", { handler: DOMAIN });
+    if (choice !== this._choice) {
+      this._drop(flowId);
+      return undefined;
+    }
+    this._flowId = flowId;
+    const step = await this._send({ type });
+    if (choice !== this._choice) return undefined;
+    if (step.type !== "form") throw new Error(step.reason || step.type);
+    return step;
+  }
+
+  async _finish(values) {
+    const choice = this._choice;
+    const step = await this._send(values);
+    if (step.type !== "create_entry") throw new Error(step.reason || step.type);
+    const isOpen = choice === this._choice;
+    if (isOpen) this._flowId = undefined;
+    const entry = await this._panel._loadAdded(step.result.entry_id, isOpen);
+    if (isOpen && entry) this._showDone(entry);
+  }
+
+  // Shows a page of the setup. A step has a number, and buttons to go back and on
+  _show({ title, intro, step, back, next, nextText }, ...content) {
+    this._cancel();
+    this._update = undefined;
     this._panel._selectors = [];
-    const rows = schema.map((field) => {
-      errors[field.name] = create("div", "error");
-      return this._createRow(field, values, errors[field.name]);
-    });
-    const footer = create("footer");
-    const status = create("span", "status");
-    status.setAttribute("aria-live", "polite");
-    const add = create("button", "primary", this._text("satellite_add"));
-    add.addEventListener("click", async () => {
-      const missing = schema.filter(({ name, required }) => required && !values[name]);
-      schema.forEach(({ name }) => (errors[name].textContent = missing.some((field) => field.name === name) ? this._text("satellite_required") : ""));
-      status.className = "status";
-      status.textContent = "";
-      if (missing.length) {
-        errors[missing[0].name].scrollIntoView({ block: "center" });
-        return;
+    const heading = create(this._isFirst ? "h3" : "h2", "", title);
+    heading.tabIndex = -1;
+    const parts = [heading];
+    if (step) {
+      const bar = create("div", "progress");
+      for (let i = 1; i <= step[1]; i++) bar.append(create("i", i <= step[0] ? "on" : ""));
+      parts.unshift(bar, create("div", "hint", this._text("setup_step", { step: step[0], total: step[1] })));
+    }
+    if (intro) parts.push(create("p", "intro", intro));
+    parts.push(...content);
+    this._status = create("span", "status");
+    this._status.setAttribute("aria-live", "polite");
+    if (back || next) {
+      const footer = create("footer");
+      footer.append(this._status);
+      if (back) footer.append(this._createButton(this._text("setup_back"), back));
+      if (next) {
+        this._next = this._createButton(nextText ?? this._text("setup_next"), next, "primary");
+        footer.append(this._next);
       }
-      const choice = this._choice;
-      add.disabled = true;
-      status.textContent = this._text("satellite_adding");
+      parts.push(footer);
+    }
+    this._page.replaceChildren(...parts);
+    if (step) heading.focus();
+  }
+
+  _setStatus(text = "", failed = false) {
+    this._status.className = failed ? "status failed" : "status";
+    this._status.textContent = text;
+  }
+
+  _createButton(text, onClick, className = "outlined") {
+    const button = create("button", className, text);
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  _createLink(text, href) {
+    const link = create("a", "", text);
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    return link;
+  }
+
+  _createDetails(title, ...content) {
+    const details = create("details");
+    details.append(create("summary", "", title), ...content);
+    return details;
+  }
+
+  _createCheck(state, text, ...actions) {
+    const row = create("div", `item check ${state}`);
+    row.append(createIcon(CHECK_ICONS[state]), create("div", "", text), ...actions);
+    return row;
+  }
+
+  // A part of the page that is made again when what it shows has changed
+  _createLive(getData, createRows) {
+    const box = create("div");
+    box.setAttribute("aria-live", "polite");
+    let shown;
+    const update = () => {
+      const data = this._info && getData(this._info);
+      if (box.childNodes.length && same(data, shown)) return;
+      shown = data;
+      box.replaceChildren(...(data === undefined ? [create("div", "hint", "…")] : createRows(data)));
+    };
+    // The caller runs it when the page is shown
+    this._update = update;
+    return box;
+  }
+
+  // The address that a device at home can open. The one in use here may be the one for outside
+  _getAddress(path) {
+    const { hostname, origin } = location;
+    const isLocal = /^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\.|\.(local|lan|home|internal)$|^[^.]+$/.test(hostname) && hostname !== "localhost";
+    return `${isLocal ? origin : (this._info?.local_url ?? origin)}${path}`;
+  }
+
+  _createAddress(url) {
+    const row = create("div", "address");
+    const text = create("div", "code", url.replace(/^http:\/\//, ""));
+    const code = create("ha-selector");
+    code.hass = this._panel._hass;
+    code.selector = { qr_code: { data: url, scale: 4, error_correction_level: "medium" } };
+    this._panel._selectors.push(code);
+    const scan = create("div", "scan");
+    scan.append(code, create("div", "hint", this._text("setup_scan")));
+    row.append(text, scan);
+    return row;
+  }
+
+  _createList(...keys) {
+    const list = create("ol");
+    list.append(...keys.map((key) => create("li", "", this._text(key))));
+    return list;
+  }
+
+  _showTypes() {
+    const start = { vaca: () => this._startApp(), view_audio: () => this._showScreen(), audio_only: () => this._showVoice() };
+    const createType = ([type, icon]) => {
+      const isRecommended = type === "vaca";
+      const button = this._createButton("", start[type], isRecommended ? "outlined recommended" : "outlined");
+      const text = create("div");
+      const title = create("div", "", this._text(`setup_type_${type}`));
+      if (isRecommended) title.append(" ", create("span", "badge own", this._text("setup_recommended")));
+      text.append(title, create("div", "hint", this._text(`setup_type_${type}_hint`)));
+      button.append(createIcon(icon), text);
+      return button;
+    };
+    const groups = Object.entries(SATELLITE_TYPES).flatMap(([group, types]) => {
+      const choices = create("div", "setup-types");
+      choices.append(...types.map(createType));
+      return [create(this._isFirst ? "h4" : "h3", "", this._text(group)), choices];
+    });
+    this._show({ title: this._text(this._isFirst ? "setup_first" : "add_satellite"), intro: this._text(this._isFirst ? "setup_first_intro" : "satellite_type") }, ...groups);
+  }
+
+  // A device with the companion app
+
+  async _startApp() {
+    if (!this._info) await this._refresh();
+    if (!this._page) return;
+    const { vaca, found = [], devices = [] } = this._info ?? {};
+    // The app is already running on a device
+    if (vaca === "ready" && (found.length || devices.length)) this._showConnect();
+    else this._showReady();
+  }
+
+  _showReady() {
+    let isAsking = false;
+    let work;
+    let failed = "";
+    const live = this._createLive(
+      ({ has_voice, vaca, can_install }) => ({ has_voice, vaca, can_install, isAsking, work, failed }),
+      ({ has_voice: hasVoice, vaca, can_install: canInstall }) => {
+        const voice = hasVoice
+          ? this._createCheck("done", this._text("setup_voice_ready"))
+          : this._createCheck("problem", this._text("setup_voice_missing"), this._createButton(this._text("setup_voice_open"), () => navigate("/config/voice-assistants/assistants")));
+        return [voice, ...createApp(vaca, canInstall)];
+      }
+    );
+    const update = this._update;
+    const set = (values) => {
+      ({ isAsking = false, work, failed = "" } = values);
+      update();
+    };
+    const install = async () => {
+      set({ work: "installing" });
       try {
-        const step = await this._send(values);
-        if (step.type !== "create_entry") throw new Error(step.reason || step.type);
-        const isOpen = choice === this._choice;
-        if (isOpen) this._flowId = undefined;
-        await this._panel._showAdded(step.result.entry_id, isOpen);
+        await this._panel._hass.callWS({ type: `${DOMAIN}/onboarding/install_vaca` });
+        await this._refresh();
+        set({});
       } catch (err) {
         console.error("View Assist setup:", err);
-        status.className = "status failed";
-        status.textContent = this._text("satellite_add_failed");
-        add.disabled = false;
+        set({ failed: "setup_app_install_failed" });
       }
+    };
+    const restart = async () => {
+      set({ work: "restarting" });
+      try {
+        await this._panel._hass.callService("homeassistant", "restart");
+      } catch (err) {
+        // The connection can end before the answer comes. A refused restart has its own code
+        if (err?.code === undefined || typeof err.code === "number") return;
+        console.error("View Assist setup:", err);
+        set({ failed: "setup_restart_failed" });
+      }
+    };
+    const createApp = (vaca, canInstall) => {
+      this._setStatus("");
+      const error = create("div", "error", failed && this._text(failed));
+      if (vaca === "ready") return [this._createCheck("done", this._text("setup_app_ready"))];
+      if (work) return [this._createCheck("waiting", this._text(`setup_app_${work}`))];
+      if (vaca === "missing") {
+        if (canInstall) return [this._createCheck("problem", this._text("setup_app_missing"), this._createButton(this._text("setup_install"), install, "primary")), error];
+        const row = this._createCheck("problem", this._text("setup_app_missing_manual"));
+        row.append(this._createLink(this._text("setup_guide"), APP_GUIDE));
+        return [row];
+      }
+      if (!isAsking) return [this._createCheck("problem", this._text("setup_app_restart"), this._createButton(this._text("setup_restart"), () => set({ isAsking: true }), "primary")), error];
+      return [
+        this._createCheck("problem", this._text("setup_restart_ask"),
+          this._createButton(this._text("setup_cancel"), () => set({})),
+          this._createButton(this._text("setup_restart"), restart, "primary")),
+      ];
+    };
+    this._show({
+      title: this._text("setup_ready"),
+      intro: this._text("setup_ready_intro"),
+      step: [1, 4],
+      back: () => this._showTypes(),
+      next: () => {
+        if (this._info?.vaca === "ready") this._showApp();
+        else this._setStatus(this._text("setup_app_needed"), true);
+      },
+    }, live);
+    this._update = update;
+    update();
+  }
+
+  _showApp() {
+    const show = this._createDetails(this._text("setup_echo"), create("p", "hint", this._text("setup_echo_hint")), this._createLink(this._text("setup_devices"), APP_DEVICES));
+    const other = this._createDetails(this._text("setup_no_browser"), create("p", "hint", this._text("setup_no_browser_hint")), this._createLink(this._text("setup_guide"), APP_GUIDE));
+    this._show(
+      {
+        title: this._text("setup_app"),
+        intro: this._text("setup_app_intro"),
+        step: [2, 4],
+        back: () => this._showReady(),
+        next: () => this._showConnect(),
+        nextText: this._text("setup_app_open"),
+      },
+      this._createAddress(this._getAddress(APP_PATH)),
+      this._createList("setup_app_1", "setup_app_2", "setup_app_3"),
+      show,
+      other
+    );
+  }
+
+  _showConnect() {
+    let isBusy = false;
+    const connect = async (start) => {
+      if (isBusy) return;
+      isBusy = true;
+      const page = this._page.firstChild;
+      this._setStatus(this._text("setup_connecting"));
+      try {
+        const step = await start();
+        if (step.type !== "create_entry") throw new Error(step.reason || Object.values(step.errors ?? {})[0] || step.type);
+        if (page === this._page?.firstChild) this._showName(step.result.entry_id);
+      } catch (err) {
+        console.error("View Assist setup:", err);
+        if (page === this._page?.firstChild) this._setStatus(this._text("setup_connect_failed"), true);
+      }
+      isBusy = false;
+    };
+    const createRow = (name, hint, text, onClick) => {
+      const row = create("div", "item");
+      const label = create("div", "", name);
+      label.append(create("div", "hint", hint));
+      const button = this._createButton(text, onClick, "primary");
+      button.setAttribute("aria-label", `${text}: ${name}`);
+      row.append(createIcon("mdi:tablet"), label, button);
+      return row;
+    };
+    const live = this._createLive(
+      ({ found, devices }) => ({ found, devices: devices.map(({ entry_id, name }) => ({ entry_id, name })) }),
+      ({ found, devices }) => {
+        if (!found.length && !devices.length) return [this._createCheck("waiting", this._text("setup_looking"))];
+        return [
+          ...found.map(({ flow_id: flowId, name }) =>
+            createRow(name, this._text("setup_found"), this._text("setup_connect"), () =>
+              connect(() => this._panel._hass.callApi("POST", `config/config_entries/flow/${flowId}`, {})))),
+          ...devices.map(({ entry_id: entryId, name }) =>
+            createRow(name, this._text("setup_known"), this._text("setup_continue"), () => this._showName(entryId))),
+        ];
+      }
+    );
+    const update = this._update;
+
+    const address = create("input");
+    address.placeholder = "192.168.1.50:10800";
+    address.setAttribute("aria-label", this._text("setup_address"));
+    const line = create("div", "line");
+    line.append(address, this._createButton(this._text("setup_connect"), () => {
+      const [, host, port] = address.value.trim().match(/^([^\s:/]+):(\d{1,5})$/) ?? [];
+      if (!host) {
+        this._setStatus(this._text("setup_address_wrong"), true);
+        return;
+      }
+      connect(async () => {
+        const { flow_id: flowId } = await this._panel._hass.callApi("POST", "config/config_entries/flow", { handler: "vaca" });
+        try {
+          const step = await this._panel._hass.callApi("POST", `config/config_entries/flow/${flowId}`, { host, port: Number(port) });
+          if (step.type === "form") this._drop(flowId);
+          return step;
+        } catch (err) {
+          this._drop(flowId);
+          throw err;
+        }
+      });
+    }));
+    this._show(
+      { title: this._text("setup_connect_title"), intro: this._text("setup_connect_intro"), step: [3, 4], back: () => this._showApp() },
+      live,
+      this._createDetails(this._text("setup_not_found"), create("p", "hint", this._text("setup_not_found_hint")), line)
+    );
+    this._update = update;
+    update();
+  }
+
+  _showName(entryId) {
+    const getDevice = () => this._info?.devices.find((device) => device.entry_id === entryId);
+    const live = this._createLive(
+      () => ({ isConnected: Boolean(getDevice()?.is_connected), isSignedIn: Boolean(getDevice()?.is_signed_in) }),
+      ({ isConnected, isSignedIn }) => [
+        this._createCheck(isConnected ? "done" : "waiting", this._text(isConnected ? "setup_connected" : "setup_connecting")),
+        this._createCheck(isSignedIn ? "done" : "waiting", this._text(isSignedIn ? "setup_signed_in" : "setup_sign_in")),
+      ]
+    );
+    const update = this._update;
+    const label = create("label", "field");
+    const name = create("input");
+    name.placeholder = this._text("setup_name_example");
+    const error = create("div", "error");
+    error.setAttribute("aria-live", "polite");
+    name.addEventListener("input", () => (error.textContent = ""));
+    label.append(create("span", "label", this._text("setup_name")), name);
+
+    const area = create("ha-selector");
+    area.hass = this._panel._hass;
+    area.selector = { area: {} };
+    area.setAttribute("aria-label", this._text("setup_area"));
+    let isAreaChosen = false;
+    area.addEventListener("value-changed", (event) => {
+      event.stopPropagation();
+      isAreaChosen = true;
+      area.value = event.detail.value;
     });
-    footer.append(status, add);
-    this._form.replaceChildren(...rows, footer);
+    const showArea = () => {
+      if (!isAreaChosen) area.value = this._panel._hass.devices[getDevice()?.device_id]?.area_id ?? undefined;
+    };
+    const areaField = create("div", "field");
+    areaField.append(create("span", "label", this._text("setup_area")), area);
+    this._show(
+      {
+        title: this._text("setup_name_title"),
+        step: [4, 4],
+        back: () => this._showConnect(),
+        nextText: this._text("setup_finish"),
+        next: async () => {
+          const value = name.value.trim();
+          if (!value) {
+            error.textContent = this._text("satellite_required");
+            name.focus();
+            return;
+          }
+          const device = getDevice();
+          if (!device) {
+            this._setStatus(this._text("setup_wait"), true);
+            return;
+          }
+          const next = this._next;
+          next.disabled = true;
+          this._setStatus(this._text("satellite_adding"));
+          try {
+            // The device of the companion app has a name of its own, which says little to the user
+            await this._panel._hass.callWS({
+              type: "config/device_registry/update",
+              device_id: device.device_id,
+              name_by_user: value,
+              ...(isAreaChosen && { area_id: area.value || null }),
+            });
+            if (await this._open("vaca")) await this._finish({ name: value, device: device.device_id });
+          } catch (err) {
+            console.error("View Assist setup:", err);
+            next.disabled = false;
+            if (next.isConnected) this._setStatus(this._text("satellite_add_failed"), true);
+          }
+        },
+      },
+      live,
+      label,
+      error,
+      areaField
+    );
+    this._panel._selectors.push(area);
+    this._update = () => {
+      update();
+      showArea();
+    };
+    this._update();
+    this._refresh();
+  }
+
+  // A screen with another app or a browser
+
+  _showScreen() {
+    const createGuide = (app) => this._createDetails(this._text(`setup_${app}`), create("p", "hint", this._text(`setup_${app}_hint`)), this._createLink(this._text("setup_guide"), `${DISPLAY_GUIDES}/${app === "fully" ? "fully-kiosk" : app}`));
+    this._show(
+      {
+        title: this._text("setup_screen"),
+        intro: this._text("setup_screen_intro"),
+        step: [1, 3],
+        back: () => this._showTypes(),
+        next: () => this._showScreens(),
+      },
+      this._createAddress(this._getAddress(DASHBOARD_PATH)),
+      this._createList("setup_screen_1", "setup_screen_2", "setup_screen_3"),
+      createGuide("fully"),
+      createGuide("wallpanel")
+    );
+  }
+
+  _showScreens() {
+    const own = localStorage.getItem("view_assist_browser_id");
+    const live = this._createLive(
+      ({ screens }) => screens,
+      (screens) => {
+        if (!screens.length) return [this._createCheck("waiting", this._text("setup_screens_none"))];
+        return [...screens.filter((id) => id !== own), ...screens.filter((id) => id === own)].map((id) => {
+          const row = create("div", "item");
+          const label = create("div");
+          label.append(create("div", "code", id));
+          if (id === own) label.append(create("div", "hint", this._text("setup_this_browser")));
+          const button = this._createButton(this._text("setup_choose"), () => this._showForm("view_audio", { display_device: id }, [3, 3], () => this._showScreens()), id === own ? "outlined" : "primary");
+          button.setAttribute("aria-label", `${this._text("setup_choose")}: ${id}`);
+          row.append(createIcon("mdi:monitor"), label, button);
+          return row;
+        });
+      }
+    );
+    const update = this._update;
+    this._show({ title: this._text("setup_screens"), intro: this._text("setup_screens_intro"), step: [2, 3], back: () => this._showScreen() }, live);
+    this._update = update;
+    update();
+  }
+
+  // A device without a screen
+
+  _showVoice() {
+    const live = this._createLive(
+      ({ voice_devices }) => voice_devices,
+      (devices) => {
+        if (!devices.length) return [this._createCheck("waiting", this._text("setup_voice_none"), this._createButton(this._text("setup_devices_open"), () => navigate("/config/integrations/dashboard")))];
+        return devices.map((device) => {
+          const row = create("div", "item");
+          const label = create("div", "", device.name);
+          label.append(create("div", "hint", this._text(device.is_connected ? "status_connected" : "status_disconnected")));
+          const player = device.media_player;
+          const values = { mic_device: device.entity_id, ...(player && { mediaplayer_device: player, musicplayer_device: player }) };
+          const button = this._createButton(this._text("setup_choose"), () => this._showForm("audio_only", values, [2, 2], () => this._showVoice()), "primary");
+          button.setAttribute("aria-label", `${this._text("setup_choose")}: ${device.name}`);
+          row.append(createIcon("mdi:microphone"), label, button);
+          return row;
+        });
+      }
+    );
+    const update = this._update;
+    this._show({ title: this._text("setup_voice"), intro: this._text("setup_voice_intro"), step: [1, 2], back: () => this._showTypes() }, live);
+    this._update = update;
+    update();
+  }
+
+  // The settings of a device, with what is already known filled in
+  async _showForm(type, known, step, back) {
+    const values = { ...known };
+    const box = create("div", "", "…");
+    let schema = [];
+    const errors = {};
+    this._show(
+      {
+        title: this._text("setup_form"),
+        intro: this._text(`setup_form_${type}`),
+        step,
+        back,
+        nextText: this._text("setup_finish"),
+        next: async () => {
+          const missing = schema.filter(({ name, required }) => required && !values[name]);
+          schema.forEach(({ name }) => (errors[name].textContent = missing.some((field) => field.name === name) ? this._text("satellite_required") : ""));
+          this._setStatus();
+          if (missing.length) {
+            errors[missing[0].name].scrollIntoView({ block: "center" });
+            return;
+          }
+          const next = this._next;
+          next.disabled = true;
+          this._setStatus(this._text("satellite_adding"));
+          try {
+            await this._finish(values);
+          } catch (err) {
+            console.error("View Assist setup:", err);
+            next.disabled = false;
+            if (next.isConnected) this._setStatus(this._text("satellite_add_failed"), true);
+          }
+        },
+      },
+      box
+    );
+    const next = this._next;
+    next.disabled = true;
+    try {
+      const form = await this._open(type);
+      if (!form) return;
+      schema = form.data_schema;
+      box.replaceChildren(...schema.map((field) => {
+        errors[field.name] = create("div", "error");
+        return this._createRow(field, values, errors[field.name]);
+      }));
+      next.disabled = false;
+    } catch (err) {
+      if (!box.isConnected) return;
+      console.error("View Assist setup:", err);
+      box.replaceChildren(create("div", "error", this._text("satellite_form_failed")));
+    }
   }
 
   _createRow({ name, required, selector }, values, error) {
@@ -2357,6 +2862,7 @@ class AddSatellitePage {
     // The name has no selector of its own
     element.selector = selector ?? { text: {} };
     element.required = Boolean(required);
+    element.value = values[name];
     element.setAttribute("aria-label", title);
     element.addEventListener("value-changed", (event) => {
       event.stopPropagation();
@@ -2370,6 +2876,20 @@ class AddSatellitePage {
     this._panel._selectors.push(element);
     row.append(text, element);
     return row;
+  }
+
+  _showDone(entry) {
+    const isVoice = entry.preview === "voice";
+    const examples = create("ul");
+    examples.append(...["weather", "timer"].map((key) => create("li", "", `\u201c${this._text(`command_${key}`)}\u201d`)));
+    const actions = create("div", "actions");
+    actions.append(
+      this._createButton(this._text("setup_another"), () => this._showTypes()),
+      this._createButton(this._text("setup_open"), () => this._panel._openEntry(entry), "primary")
+    );
+    this._isFirst = false;
+    this._show({ title: this._text("setup_done", { name: entry.title }), intro: this._text(isVoice ? "setup_done_voice" : "setup_done_display") }, examples, actions);
+    this._page.firstChild.focus();
   }
 }
 
@@ -5140,7 +5660,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
     window.removeEventListener("beforeunload", this._beforeUnload);
     clearInterval(this._statusTimer);
     // The mirror is left as a list, for when the panel is shown again, and a setup is cancelled
-    if (["mirror", "add"].includes(this._page) && this._nav) this._render();
+    if (!this._nav || !this._entries) return;
+    if (["mirror", "add"].includes(this._page) || (this._page === "welcome" && !this._hasSatellites())) this._render();
   }
 
   _text(key, values) {
@@ -5288,7 +5809,12 @@ class ViewAssistSettingsPanel extends HTMLElement {
     hero.innerHTML = LOGO;
     hero.append(create("h2", "", this._text("notice_title")), create("p", "", this._text("welcome_intro")));
 
-    const satellites = this._entries.filter((entry) => !entry.is_master);
+    if (!this._hasSatellites()) {
+      const about = create("div", "about mockup");
+      this._add.render(about, true);
+      main.append(hero, about);
+      return;
+    }
     const devices = this._groupSatellites().flatMap(([title, entries]) => {
       const list = create("div", "devices");
       list.append(...entries.map((entry) => this._createSatellite(entry)));
@@ -5302,11 +5828,15 @@ class ViewAssistSettingsPanel extends HTMLElement {
     const about = create("div", "about mockup");
     about.append(
       create("h3", "", this._text("your_devices")),
-      ...(satellites.length ? devices : [create("p", "hint", this._text("no_devices"))]),
+      ...devices,
       columns,
       this._createDeveloper()
     );
     main.append(hero, about);
+  }
+
+  _hasSatellites() {
+    return this._entries.some((entry) => !entry.is_master);
   }
 
   _createSection(title, text, ...buttons) {
@@ -5544,18 +6074,17 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._render();
   }
 
-  // Shows a satellite that was just added, unless another page was opened meanwhile
-  async _showAdded(entryId, isOpen) {
+  // Loads the satellites again after one was added, and returns the new one
+  async _loadAdded(entryId, isOpen) {
     try {
       await this._load();
     } catch (err) {
       console.error("View Assist settings:", err);
       if (isOpen) this._renderNotice(this._text("load_failed"), true);
-      return;
+      return undefined;
     }
-    const entry = this._entries.find((item) => item.entry_id === entryId);
-    if (isOpen && entry) this._openEntry(entry);
-    else this._renderNav();
+    this._renderNav();
+    return this._entries.find((entry) => entry.entry_id === entryId);
   }
 
   _title(entry) {
