@@ -264,7 +264,9 @@ const STYLES = `
   .mockup .alert-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 0 1.4em; align-items: start; }
   /* The name lines up with the pickers of Home Assistant beside it */
   .mockup .alert-fields label.field > .label { margin: 0 0 0.6em; font-size: 1em; color: inherit; }
-  .mockup .alert-fields label.field > input { height: 56px; }
+  .mockup .alert-fields label.field > :is(input, select) { height: 56px; }
+  /* Some pickers have their label inside, so the controls line up at the bottom */
+  .mockup .alert-fields.even { align-items: end; }
   .mockup .alert-screen { container-type: inline-size; aspect-ratio: 2 / 1; margin: 0.6em 0; overflow: hidden; border-radius: 0.75em; color: white; }
   .mockup .plugin-thumb.alert-screen { margin: 0; border-radius: 0.5em; color: white; }
   .alert-screen .scene { position: relative; width: 100%; height: 100%; font-size: 5cqw; line-height: 1.3; text-align: left; background: linear-gradient(#d68a4e, #7c5063 60%, #35304a); }
@@ -4776,10 +4778,10 @@ class AlertsPage {
     this._start = create("section", "editor");
     this._stopBox = create("section", "editor");
     this._preview = create("section", "editor");
-    const grid = create("div", "alert-grid");
-    grid.append(this._start, this._stopBox, this._preview);
-    const space = create("div", "alert-space");
-    space.append(grid);
+    const about = create("section", "editor");
+    about.append(name, create("div", "label", this._text("alert_satellites")), chips);
+    const space = create("div", "alert-setup");
+    space.append(this._preview, about, this._start, this._stopBox);
     this._question = create("div");
 
     this._status = create("span", "status");
@@ -4803,7 +4805,7 @@ class AlertsPage {
     } else this._convertButton = this._shareButton = undefined;
     footer.append(this._saveButton);
 
-    this._page.replaceChildren(title, name, create("div", "label", this._text("alert_satellites")), chips, space, this._question, footer);
+    this._page.replaceChildren(title, space, this._question, footer);
     this._showStart();
     this._showStop();
     this._showPreview();
@@ -4912,6 +4914,13 @@ class AlertsPage {
     return row;
   }
 
+  // Next to each other where there is room
+  _createFields(...parts) {
+    const fields = create("div", "alert-fields even");
+    fields.append(...parts);
+    return fields;
+  }
+
   _createTriggers(triggers, show) {
     const rows = triggers.flatMap((trigger, index) => {
       const { entity_id: entityId } = trigger;
@@ -4919,10 +4928,7 @@ class AlertsPage {
         Object.assign(trigger, { entity_id: value, from: "", to: "" });
         show();
       });
-      const parts = [entity];
-      if (entityId) {
-        parts.push(...this._createStates(trigger), this._createWait(trigger));
-      }
+      const parts = [this._createFields(entity, ...(entityId ? [...this._createStates(trigger), this._createWait(trigger)] : []))];
       if (triggers.length > 1) {
         const remove = create("button", "link", this._text("alert_remove_trigger"));
         remove.addEventListener("click", () => {
@@ -5007,9 +5013,10 @@ class AlertsPage {
       icon: () => [icon()],
     }[draft.kind]();
     parts.push(this._createInput("alert_speech", draft, "speech", "alert_speech_hint"));
+    const toggles = [];
     if (draft.kind !== "icon") {
-      parts.push(
-        this._createTimeout(draft),
+      parts.push(this._createTimeout(draft));
+      toggles.push(
         this._createToggle("alert_keep_icon", "alert_keep_icon_hint", draft.keep_icon, (value) => {
           draft.keep_icon = value;
           if (draft.kind === "camera") show();
@@ -5022,7 +5029,8 @@ class AlertsPage {
       ...this._createTriggers(draft.triggers, show),
       create("div", "label", this._text("alert_kind")),
       kinds,
-      ...parts,
+      this._createFields(...parts),
+      ...toggles,
     ]);
   }
 
@@ -5043,12 +5051,14 @@ class AlertsPage {
       const { stop } = draft;
       parts.push(
         ...this._createTriggers(stop.triggers, show),
-        this._createSelect("alert_then", [["clear", this._text("alert_then_clear")], ["show", this._text("alert_then_show")]], stop.show ? "show" : "clear", (value) => {
-          stop.show = value === "show";
-          show();
-        }),
-        ...(stop.show ? [...this._createMessage(stop), this._createTimeout(stop)] : []),
-        this._createInput("alert_speech", stop, "speech", "alert_speech_hint"),
+        this._createFields(
+          this._createSelect("alert_then", [["clear", this._text("alert_then_clear")], ["show", this._text("alert_then_show")]], stop.show ? "show" : "clear", (value) => {
+            stop.show = value === "show";
+            show();
+          }),
+          ...(stop.show ? [...this._createMessage(stop), this._createTimeout(stop)] : []),
+          this._createInput("alert_speech", stop, "speech", "alert_speech_hint"),
+        ),
       );
     }
     this._replace(this._stopBox, parts);
@@ -5057,12 +5067,14 @@ class AlertsPage {
   _showPreview() {
     const draft = this._draft;
     this._screen = this._createScreen(draft);
-    this._preview.replaceChildren(
-      create("h3", "", this._text("alert_preview")),
-      this._screen,
+    const toggles = create("div", "grow");
+    toggles.append(
       this._createToggle("alert_wake", "alert_wake_hint", draft.wake_screen, (value) => (draft.wake_screen = value)),
       this._createToggle("alert_urgent", "alert_urgent_hint", draft.urgent, (value) => (draft.urgent = value)),
     );
+    const about = create("div", "alert-about");
+    about.append(this._screen, toggles);
+    this._preview.replaceChildren(create("h3", "", this._text("alert_preview")), about);
   }
 
   _changed() {
