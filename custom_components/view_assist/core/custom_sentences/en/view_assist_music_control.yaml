@@ -68,6 +68,9 @@ intents:
     data:
       - sentences:
           - "(favorite|favourite|like) [this] <track>"
+          - "(favorite|favourite) (this|it)"
+          - "[i] (like|love) <music_this> <track>"
+          - "add (this|it|<music_this> <track>) to [my|the] (favorites|favourites)"
   ViewAssistMusicWhatsNext:
     data:
       - sentences:
