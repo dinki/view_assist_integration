@@ -125,6 +125,9 @@ const STYLES = `
   .bezel .cover:hover { background: none; box-shadow: 0 0 0 0.2em var(--primary-color); }
   .device .line { margin: 0.5em 0 0; }
   .device .name { font-size: 1.1em; font-weight: 500; overflow-wrap: anywhere; }
+  .satellite-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr)); gap: 0.6em; margin: 0.8em 0 1.2em; }
+  .satellite-types button { text-align: left; }
+  .satellite-types .hint { font-weight: normal; }
   .remove { max-width: 32em; text-align: center; }
   .remove .primary { margin-left: 0.6em; }
   .remove > div + div { margin-top: 0.6em; }
@@ -2224,6 +2227,152 @@ class MirrorPage {
 
 // Turns the intents of View Assist on or off. Unsaved changes are kept while another
 // page of the panel is shown
+const SATELLITE_TYPES = ["vaca", "view_audio", "audio_only"];
+
+// Adds a satellite with the same setup form as the page of the integration
+class AddSatellitePage {
+  constructor(panel) {
+    this._panel = panel;
+  }
+
+  _text(key, values) {
+    return this._panel._text(key, values);
+  }
+
+  render(main) {
+    const page = create("div", "mockup");
+    const types = create("div", "satellite-types");
+    types.setAttribute("role", "group");
+    types.setAttribute("aria-label", this._text("satellite_type"));
+    this._form = create("div");
+    const buttons = SATELLITE_TYPES.map((type) => {
+      const button = create("button", "outlined");
+      button.setAttribute("aria-pressed", false);
+      button.append(
+        create("div", "", this._panel._hass.localize(`component.${DOMAIN}.selector.type_selector.options.${type}`)),
+        create("div", "hint", this._text(`satellite_type_${type}`))
+      );
+      button.addEventListener("click", () => {
+        buttons.forEach((item) => item.setAttribute("aria-pressed", item === button));
+        this._choose(type);
+      });
+      return button;
+    });
+    types.append(...buttons);
+    page.append(create("h2", "", this._text("add_satellite")), create("p", "intro", this._text("satellite_type")), types, this._form);
+    main.append(page);
+    this._panel._stops.push(() => this._cancel());
+  }
+
+  // Home Assistant keeps a setup that was started until it is finished or cancelled
+  _cancel() {
+    this._choice = undefined;
+    if (this._flowId) this._drop(this._flowId);
+    this._flowId = undefined;
+  }
+
+  _drop(flowId) {
+    this._panel._hass.callApi("DELETE", `config/config_entries/flow/${flowId}`).catch((err) => console.debug("View Assist setup:", err));
+  }
+
+  async _choose(type) {
+    this._cancel();
+    const choice = (this._choice = {});
+    this._form.replaceChildren();
+    try {
+      const { flow_id: flowId } = await this._panel._hass.callApi("POST", "config/config_entries/flow", { handler: DOMAIN });
+      // Another type was chosen, or the page was left
+      if (choice !== this._choice) {
+        this._drop(flowId);
+        return;
+      }
+      this._flowId = flowId;
+      const step = await this._send({ type });
+      if (choice !== this._choice) return;
+      if (step.type !== "form") throw new Error(step.reason || step.type);
+      this._showForm(step.data_schema);
+    } catch (err) {
+      if (choice !== this._choice) return;
+      console.error("View Assist setup:", err);
+      this._form.replaceChildren(create("div", "error", this._text("satellite_form_failed")));
+    }
+  }
+
+  _send(data) {
+    return this._panel._hass.callApi("POST", `config/config_entries/flow/${this._flowId}`, data);
+  }
+
+  _showForm(schema) {
+    const values = {};
+    const errors = {};
+    this._panel._selectors = [];
+    const rows = schema.map((field) => {
+      errors[field.name] = create("div", "error");
+      return this._createRow(field, values, errors[field.name]);
+    });
+    const footer = create("footer");
+    const status = create("span", "status");
+    status.setAttribute("aria-live", "polite");
+    const add = create("button", "primary", this._text("satellite_add"));
+    add.addEventListener("click", async () => {
+      const missing = schema.filter(({ name, required }) => required && !values[name]);
+      schema.forEach(({ name }) => (errors[name].textContent = missing.some((field) => field.name === name) ? this._text("satellite_required") : ""));
+      status.className = "status";
+      status.textContent = "";
+      if (missing.length) {
+        errors[missing[0].name].scrollIntoView({ block: "center" });
+        return;
+      }
+      const choice = this._choice;
+      add.disabled = true;
+      status.textContent = this._text("satellite_adding");
+      try {
+        const step = await this._send(values);
+        if (step.type !== "create_entry") throw new Error(step.reason || step.type);
+        const isOpen = choice === this._choice;
+        if (isOpen) this._flowId = undefined;
+        await this._panel._showAdded(step.result.entry_id, isOpen);
+      } catch (err) {
+        console.error("View Assist setup:", err);
+        status.className = "status failed";
+        status.textContent = this._text("satellite_add_failed");
+        add.disabled = false;
+      }
+    });
+    footer.append(status, add);
+    this._form.replaceChildren(...rows, footer);
+  }
+
+  _createRow({ name, required, selector }, values, error) {
+    const label = `component.${DOMAIN}.config.step.options`;
+    const title = this._panel._hass.localize(`${label}.data.${name}`) || name;
+    const row = create("div", "row");
+    const text = create("div");
+    text.append(create("div", "", title));
+    const hint = this._panel._hass.localize(`${label}.data_description.${name}`);
+    if (hint) text.append(create("div", "hint", hint));
+    text.append(error);
+    const element = create("ha-selector");
+    element.hass = this._panel._hass;
+    // The name has no selector of its own
+    element.selector = selector ?? { text: {} };
+    element.required = Boolean(required);
+    element.setAttribute("aria-label", title);
+    element.addEventListener("value-changed", (event) => {
+      event.stopPropagation();
+      const value = event.detail.value;
+      element.value = value;
+      const used = typeof value === "string" ? value.trim() : value;
+      if (used) values[name] = used;
+      else delete values[name];
+      error.textContent = "";
+    });
+    this._panel._selectors.push(element);
+    row.append(text, element);
+    return row;
+  }
+}
+
 class IntentsPage {
   constructor(panel) {
     this._panel = panel;
@@ -4957,6 +5106,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._page = "welcome";
     this._intents = new IntentsPage(this);
     this._mirror = new MirrorPage(this);
+    this._add = new AddSatellitePage(this);
     this._plugins = new PluginsPage(this);
     this._alerts = new AlertsPage(this);
     this._statusIcons = new StatusIconsPage(this);
@@ -4989,8 +5139,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener("beforeunload", this._beforeUnload);
     clearInterval(this._statusTimer);
-    // The mirror is left as a list, for when the panel is shown again
-    if (this._page === "mirror" && this._nav) this._render();
+    // The mirror is left as a list, for when the panel is shown again, and a setup is cancelled
+    if (["mirror", "add"].includes(this._page) && this._nav) this._render();
   }
 
   _text(key, values) {
@@ -5001,6 +5151,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._renderShell();
     try {
       await Promise.all([
+        this._hass.loadBackendTranslation("config", DOMAIN),
         this._hass.loadBackendTranslation("options", DOMAIN),
         this._hass.loadBackendTranslation("selector", DOMAIN),
         // The action picker has its texts with the settings pages of Home Assistant
@@ -5090,6 +5241,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
       else if (this._page === "alerts") this._alerts.render(main);
       else if (this._page === "icons") this._statusIcons.render(main);
       else if (this._page === "mirror") this._mirror.render(main);
+      else if (this._page === "add") this._add.render(main);
       else this._intents.render(main);
       this._body.replaceChildren(this._nav, main);
       return;
@@ -5144,7 +5296,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     });
     const columns = create("div", "columns");
     columns.append(
-      this._createSection("add_satellite", "welcome_add", this._createButton(this._text("add_satellite"), () => this._addSatellite())),
+      this._createSection("add_satellite", "welcome_add", this._createButton(this._text("add_satellite"), () => this._openPage("add"))),
       this._createSection("plugins", "welcome_plugins", this._createButton(this._text("plugins_open"), () => this._openPage("plugins")))
     );
     const about = create("div", "about mockup");
@@ -5392,8 +5544,18 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._render();
   }
 
-  _addSatellite() {
-    navigate(`/config/integrations/integration/${DOMAIN}`);
+  // Shows a satellite that was just added, unless another page was opened meanwhile
+  async _showAdded(entryId, isOpen) {
+    try {
+      await this._load();
+    } catch (err) {
+      console.error("View Assist settings:", err);
+      if (isOpen) this._renderNotice(this._text("load_failed"), true);
+      return;
+    }
+    const entry = this._entries.find((item) => item.entry_id === entryId);
+    if (isOpen && entry) this._openEntry(entry);
+    else this._renderNav();
   }
 
   _title(entry) {
@@ -5425,7 +5587,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
     ];
     const add = create("button");
     add.append(createIcon("mdi:plus"), create("span", "", this._text("add_satellite")));
-    add.addEventListener("click", () => this._addSatellite());
+    add.setAttribute("aria-pressed", this._page === "add");
+    add.addEventListener("click", () => this._openPage("add"));
     const [welcome, alerts, icons, ...voicePages] = [
       ["welcome", "mdi:home-outline", this._text("welcome")],
       ["alerts", "mdi:bell-outline", this._text("alerts")],
