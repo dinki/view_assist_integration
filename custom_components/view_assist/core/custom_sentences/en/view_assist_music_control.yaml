@@ -111,6 +111,7 @@ intents:
     data:
       - sentences:
           - "(play|start) [some] random (music|songs|tracks)"
+          - "(play|start) [some] music"
   # "Play next" would otherwise search for something called "next". The built-in
   # sentences already take "play previous" as the previous track.
   HassMediaNext:
