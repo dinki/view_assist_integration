@@ -17,6 +17,7 @@ from homeassistant.data_entry_flow import SectionConfig, section
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    BooleanSelectorConfig,
     ChooseSelector,
     DeviceSelector,
     DeviceSelectorConfig,
@@ -40,7 +41,6 @@ from homeassistant.helpers.selector import (
 from homeassistant.util import slugify
 
 from .assets import AssetClass, AssetsManager
-from .assets.plugins import REQUIRED_PLUGINS, PluginManager, RepositoryManager
 from .const import (
     BUILT_IN_STATUS_ICONS,
     CONF_ATTRACT_ENABLED,
@@ -121,8 +121,10 @@ from .const import (
     DOMAIN,
     MIN_DASHBOARD_FOR_OVERLAYS,
     PREDEFINED_VIEW_PARAMETERS,
+    SETTINGS_PANEL_URL,
     TAP_ACTION_BUILT_IN,
     TAP_ACTION_CUSTOM,
+    URL_BASE,
     VA_CLOCK_STYLES,
     VACA_DOMAIN,
     VIEW_CARDS,
@@ -143,6 +145,8 @@ from .typed import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+BANNER_URL = f"/{URL_BASE}/js/setup_banner.webp"
 
 # Form sections whose options are stored in the display settings
 DISPLAY_SETTINGS_SECTIONS = {
@@ -858,7 +862,7 @@ class ViewAssistConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
             )
 
-        return self.async_show_form(step_id="master_config", last_step=True)
+        return await self.async_step_companion_app()
 
     async def async_step_integration_discovery(self, discovery_info=None):
         """Handle the master config integration discovery step.
@@ -872,7 +876,7 @@ class ViewAssistConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
 
         self.context.update({"title_placeholders": {"name": "Master Configuration"}})
-        return await self.async_step_master_config()
+        return await self.async_step_companion_app()
 
     async def async_step_options(self, user_input=None):
         """Handle the options step."""
@@ -922,102 +926,106 @@ class ViewAssistConfigFlow(ConfigFlow, domain=DOMAIN):
         # Show the form for the selected type
         return self.async_show_form(step_id="options", data_schema=data_schema)
 
-    async def async_step_master_config(self, discovery_info=None):
-        """Handle the master config step."""
-        if discovery_info is not None and not get_master_config_entry(self.hass):
-            return await self.async_step_plugin_confirm()
-        return self.async_show_form(
-            step_id="master_config",
-            data_schema=vol.Schema({}),
-        )
-
-    async def async_step_plugin_confirm(self, user_input=None):
-        """Handle plugin installation confirmation step."""
-        plugin_manager = PluginManager(self.hass, None, {})
-        repo_mgr = plugin_manager.get_repository_manager()
-        hacs_available = repo_mgr is not None
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            if user_input["confirm_plugins"] and hacs_available:
-                for plugin in REQUIRED_PLUGINS:
-                    installed, _ = await repo_mgr.async_get_plugin_status(
-                        plugin.respository_id
-                    )
-                    if not installed and not await repo_mgr.async_install_plugin(
-                        plugin.respository_id, plugin.version
-                    ):
-                        errors["base"] = "plugin_install_failed"
-                        break
-
-            if not errors:
-                return self.async_create_entry(
-                    title="Master Configuration",
-                    data={"type": VAType.MASTER_CONFIG},
-                )
-
-        plugin_statuses = []
-        for plugin in REQUIRED_PLUGINS:
-            installed, version = (
-                await repo_mgr.async_get_plugin_status(plugin.respository_id)
-                if hacs_available
-                else (False, None)
-            )
-            plugin_statuses.append(
-                {
-                    "name": plugin.name,
-                    "required_version": plugin.version,
-                    "installed_version": version,
-                    "installed": installed,
-                }
-            )
-
-        # If all plugins are installed, skip to creation
-        if all(status["installed"] for status in plugin_statuses):
-            return self.async_create_entry(
-                title="Master Configuration", data={"type": VAType.MASTER_CONFIG}
-            )
-
-        return self.async_show_form(
-            step_id="plugin_confirm",
-            errors=errors,
-            data_schema=vol.Schema(
-                {
-                    vol.Required("confirm_plugins", default=True): BooleanSelector(),
-                }
-            ),
+    @callback
+    def _async_create_master_entry(self):
+        """Finish the setup, with a link to the settings panel."""
+        # It can have been added while this window was open
+        if get_master_config_entry(self.hass):
+            return self.async_abort(reason="already_configured")
+        return self.async_create_entry(
+            title="Master Configuration",
+            data={"type": VAType.MASTER_CONFIG},
+            description="master_config",
             description_placeholders={
-                "plugins_info": self._format_plugins_info(plugin_statuses),
-                "hacs_warning": (
-                    "\n\n⚠️ **HACS/Marketplace not available**: Could not determine plugin installation status. "
-                    "Please ensure HACS or Marketplace is installed and loaded."
-                    if not hacs_available
-                    else ""
-                ),
+                "banner_url": BANNER_URL,
+                "settings_url": f"/{SETTINGS_PANEL_URL}",
+                # Tags are not allowed in the translations
+                "box_start": '<ha-alert alert-type="info"><big>',
+                "box_end": "</big></ha-alert>",
             },
         )
 
-    async def _async_get_plugin_status(
-        self, repo_mgr: RepositoryManager, repository_id: str
-    ) -> tuple[bool, str | None]:
-        """Get plugin status without letting HACS/Marketplace errors abort the flow."""
-        try:
-            return await repo_mgr.async_get_plugin_status(repository_id)
-        except Exception:
-            _LOGGER.exception("Unable to get status for plugin %s", repository_id)
-            return False, None
+    async def async_step_companion_app(self, user_input=None):
+        """Welcome the user and offer to install the companion app integration."""
+        # These import this module
+        from .core.javascript import async_register_js_path  # noqa: PLC0415
+        from .core.onboarding import (  # noqa: PLC0415
+            async_has_vaca,
+            async_install_vaca,
+            can_install_vaca,
+        )
 
-    def _format_plugins_info(self, plugin_statuses: list[dict]) -> str:
-        """Format plugin information for display."""
-        lines = []
-        for plugin in plugin_statuses:
-            status = "✓ Installed" if plugin["installed"] else "✗ Not Installed"
-            installed_version = plugin["installed_version"] or "—"
-            lines.append(
-                f"• {plugin['name']}: {status} (Required: {plugin['required_version']}, "
-                f"Installed: {installed_version})"
-            )
-        return "\n".join(lines)
+        # The banner is shown before View Assist is set up
+        await async_register_js_path(self.hass)
+        if await async_has_vaca(self.hass):
+            if user_input is not None:
+                return self._async_create_master_entry()
+            return await self.async_step_companion_app_installed()
+        if not can_install_vaca(self.hass):
+            return await self.async_step_companion_app_manual()
+
+        errors: dict[str, str] = {}
+        install = True
+        if user_input is not None:
+            install = user_input["install_companion_app"]
+            if not install or await async_install_vaca(self.hass):
+                return self._async_create_master_entry()
+            errors["base"] = "companion_app_install_failed"
+
+        return self.async_show_form(
+            step_id="companion_app",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "install_companion_app", default=install
+                    ): BooleanSelector(),
+                }
+            ),
+            description_placeholders={
+                "banner_url": BANNER_URL,
+                "box_start": '<ha-alert alert-type="info">',
+                "box_end": "</ha-alert>",
+            },
+            last_step=False,
+        )
+
+    async def async_step_companion_app_installed(self, user_input=None):
+        """Welcome the user if the companion app integration is installed."""
+        if user_input is not None:
+            return self._async_create_master_entry()
+        return self.async_show_form(
+            step_id="companion_app_installed",
+            data_schema=vol.Schema(
+                {
+                    # Only shows the state, so it cannot be changed
+                    vol.Optional(
+                        "install_companion_app", default=True
+                    ): BooleanSelector(BooleanSelectorConfig(read_only=True)),
+                }
+            ),
+            description_placeholders={
+                "banner_url": BANNER_URL,
+                "box_start": '<ha-alert alert-type="success">',
+                "box_end": "</ha-alert>",
+            },
+            last_step=False,
+        )
+
+    async def async_step_companion_app_manual(self, user_input=None):
+        """Explain the companion app if it cannot be installed from here."""
+        if user_input is not None:
+            return self._async_create_master_entry()
+        return self.async_show_form(
+            step_id="companion_app_manual",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "banner_url": BANNER_URL,
+                "box_start": '<ha-alert alert-type="warning">',
+                "box_end": "</ha-alert>",
+            },
+            last_step=False,
+        )
 
 
 class ViewAssistOptionsFlowHandler(OptionsFlow):

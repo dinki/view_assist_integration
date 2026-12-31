@@ -67,6 +67,7 @@ from ..helpers import get_integration_entries, get_master_config_entry  # noqa: 
 from ..typed import DISPLAY_DEVICE_TYPES, VAConfigEntry, VAType  # noqa: TID252
 from .intents import IntentFeature, IntentsManager
 from .javascript import JS_URL
+from .onboarding import async_setup_onboarding
 from .plugin_data import async_get_data
 from .plugin_entries import find_lists, pick_entry
 from .plugin_keys import describe_setting, get_plugin_keys
@@ -614,6 +615,7 @@ class SettingsPanelManager:
         async_register_command(self.hass, handle_test_attract)
         async_register_command(self.hass, handle_run_command)
         async_register_status_commands(self.hass)
+        await async_setup_onboarding(self.hass)
         async_register_command(self.hass, handle_get_intents)
         async_register_command(self.hass, handle_save_intents)
         async_register_command(self.hass, handle_get_plugins)

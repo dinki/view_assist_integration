@@ -280,8 +280,13 @@ def _share_trigger(trigger: dict[str, Any], key: str) -> dict[str, Any]:
     }
 
 
-def create_entry(alert: dict[str, Any], info: dict[str, Any]) -> dict[str, Any]:
-    """Return a saved alert as one to share, without the devices of this home."""
+def create_entry(
+    alert: dict[str, Any], info: dict[str, Any], picture: str
+) -> dict[str, Any]:
+    """Return a saved alert as one to share, without the devices of this home.
+
+    Others do not have its status icon, so only the picture of that is shared.
+    """
     stop = alert["stop"]
     start_ids = [trigger["entity_id"] for trigger in alert["triggers"]]
     stop_ids = [trigger["entity_id"] for trigger in stop["triggers"]] if stop else []
@@ -305,11 +310,11 @@ def create_entry(alert: dict[str, Any], info: dict[str, Any]) -> dict[str, Any]:
         "devices": {key: info["questions"].get(item, "") for item, key in keys.items()},
         **{key: alert[key] for key in shown},
     }
-    uses_icon = alert["kind"] == "message" or alert["keep_icon"]
     look = {
         "kind": alert["kind"],
-        "icon": alert["icon"] if uses_icon or alert["kind"] == "icon" else "",
-        **{key: alert[key] for key in ("timeout", "keep_icon", "wake_screen", "urgent")},
+        "icon": picture,
+        "keep_icon": bool(picture) and alert["kind"] != "icon",
+        **{key: alert[key] for key in ("timeout", "wake_screen", "urgent")},
         "triggers": [
             _share_trigger(trigger, keys[trigger["entity_id"]])
             for trigger in alert["triggers"]
@@ -321,7 +326,6 @@ def create_entry(alert: dict[str, Any], info: dict[str, Any]) -> dict[str, Any]:
         text["stop"] = {key: stop[key] for key in shown}
         look["stop"] = {
             "show": stop["show"],
-            "icon": stop["icon"] if stop["show"] else "",
             "timeout": stop["timeout"],
             "triggers": [
                 _share_trigger(trigger, keys[trigger["entity_id"]])

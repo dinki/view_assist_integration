@@ -15,10 +15,12 @@ from ..const import (  # noqa: TID252
     DASHBOARD_VIEWS_GITHUB_PATH,
     DEFAULT_VIEW,
     DOMAIN,
-    GITHUB_BRANCH,
-    GITHUB_DEV_BRANCH,
     VIEWS_DIR,
+    VIEWS_GITHUB_BRANCH,
+    VIEWS_GITHUB_PATH,
+    VIEWS_WITHOUT_CARD,
 )
+from ..typed import VAConfigEntry  # noqa: TID252
 from .base import AssetManagerException, BaseAssetManager, InstallStatus
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,6 +28,14 @@ _LOGGER = logging.getLogger(__name__)
 
 class ViewManager(BaseAssetManager):
     """Class to manage view assets."""
+
+    def __init__(
+        self, hass: HomeAssistant, config: VAConfigEntry, data: dict[str, Any]
+    ) -> None:
+        """Initialise."""
+        super().__init__(hass, config, data)
+        # TEMPORARY: the new cards are only on this branch
+        self.download_manager.set_branch(VIEWS_GITHUB_BRANCH)
 
     async def async_onboard(self, force: bool = False) -> dict[str, Any] | None:
         """Onboard the user if not yet setup."""
@@ -70,9 +80,7 @@ class ViewManager(BaseAssetManager):
 
     async def async_get_last_commit(self) -> str | None:
         """Get if the repo has a new update."""
-        return await self.download_manager.get_last_commit_id(
-            f"{DASHBOARD_VIEWS_GITHUB_PATH}/{VIEWS_DIR}"
-        )
+        return await self.download_manager.get_last_commit_id(VIEWS_GITHUB_PATH)
 
     async def async_get_installed_version(self, name: str) -> str | None:
         """Get installed version of asset."""
@@ -83,7 +91,7 @@ class ViewManager(BaseAssetManager):
 
     async def async_get_latest_version(self, name: str) -> str | None:
         """Get latest version of asset."""
-        view_path = f"{DASHBOARD_VIEWS_GITHUB_PATH}/{VIEWS_DIR}/{name}/{name}.yaml"
+        view_path = f"{VIEWS_GITHUB_PATH}/{name}/{name}.yaml"
         if view_data := await self.download_manager.get_file_contents(view_path):
             # Parse yaml string to json
             try:
@@ -154,12 +162,6 @@ class ViewManager(BaseAssetManager):
         elif download:
             # Download view files from github repo
             _LOGGER.debug("Downloading view %s", name)
-            # Set branch to download from
-            if dev_branch:
-                self.download_manager.set_branch(GITHUB_DEV_BRANCH)
-            else:
-                self.download_manager.set_branch(GITHUB_BRANCH)
-
             downloaded = await self._download_view(name)
             if not downloaded:
                 raise AssetManagerException(
@@ -287,13 +289,14 @@ class ViewManager(BaseAssetManager):
     async def _async_get_view_list(self) -> list[str]:
         """Get the list of views from repo."""
         if data := await self.download_manager.async_get_dir_listing(
-            f"{DASHBOARD_VIEWS_GITHUB_PATH}/{VIEWS_DIR}"
+            VIEWS_GITHUB_PATH
         ):
             return [
                 view.name
                 for view in data
                 if view.type == "dir"
                 if view.name != COMMUNITY_VIEWS_DIR
+                if view.name not in VIEWS_WITHOUT_CARD
             ]
         return []
 
@@ -372,7 +375,7 @@ class ViewManager(BaseAssetManager):
         if community_view:
             dir_url = f"{DASHBOARD_VIEWS_GITHUB_PATH}/{VIEWS_DIR}/{COMMUNITY_VIEWS_DIR}/{view_name}"
         else:
-            dir_url = f"{DASHBOARD_VIEWS_GITHUB_PATH}/{VIEWS_DIR}/{view_name}"
+            dir_url = f"{VIEWS_GITHUB_PATH}/{view_name}"
 
         if cancel_if_exists and Path(base, view_name, f"{view_name}.yaml").exists():
             return False

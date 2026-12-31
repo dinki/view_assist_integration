@@ -167,6 +167,15 @@ class StatusIconsManager:
         """Return the names of the icons."""
         return [icon["name"] for icon in self.icons.values()]
 
+    def get_picture(self, name: str) -> str:
+        """Return the picture of an icon, or nothing if there is no such icon."""
+        if name.startswith(MDI_PREFIX):
+            return name
+        return next(
+            (icon["icon"] for icon in self.icons.values() if icon["name"] == name),
+            BUILT_IN_STATUS_ICONS.get(name, ""),
+        )
+
     def resolve(self, names: list[str]) -> list[str]:
         """Return status icons as the display needs them."""
         by_name = {icon["name"]: icon for icon in self.icons.values()}

@@ -265,7 +265,7 @@ class AssetsManager:
             _LOGGER.debug("Dashboard not installed, forcing onboarding")
             self.force_onboard = True
 
-        # Check if onboarding is needed and if so, run it for all managers in parallel
+        # Check if onboarding is needed and if so, run it
         to_onboard = {
             asset_class: manager
             for asset_class, manager in self.managers.items()
@@ -277,13 +277,19 @@ class AssetsManager:
         for asset_class in to_onboard:
             _LOGGER.debug("Onboarding %s", asset_class)
 
-        results = await asyncio.gather(
-            *(
-                manager.async_onboard(force=self.force_onboard)
-                for manager in to_onboard.values()
-            ),
-            return_exceptions=True,
-        )
+        # Views are added to the dashboard, so it has to exist first. The others
+        # run in parallel
+        first = [m for c, m in to_onboard.items() if c == AssetClass.DASHBOARD]
+        others = [m for c, m in to_onboard.items() if c != AssetClass.DASHBOARD]
+        results = []
+        for managers in (first, others):
+            results += await asyncio.gather(
+                *(
+                    manager.async_onboard(force=self.force_onboard)
+                    for manager in managers
+                ),
+                return_exceptions=True,
+            )
 
         for asset_class, result in zip(to_onboard, results, strict=True):
             if isinstance(result, BaseException):
