@@ -69,7 +69,7 @@ JSMODULES = [
 ]
 SETTINGS_PANEL_URL = "view-assist-settings"
 SETTINGS_PANEL_FILENAME = "settings_panel.js"
-SETTINGS_PANEL_VERSION = "0.28.0"
+SETTINGS_PANEL_VERSION = "0.29.0"
 
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
@@ -109,6 +109,14 @@ class VAMode(StrEnum):
     CAMERA = "camera"
 
 
+class VADeviceStyle(StrEnum):
+    """What a voice-only satellite looks like in the settings panel."""
+
+    AUTO = "auto"
+    VOICE_PE = "voice_pe"
+    ECHO_DOT = "echo_dot"
+
+
 MUSIC_MEDIA_TYPES = (
     "music",
     "podcast",
@@ -129,6 +137,7 @@ MASTER_CONFIG = "master_config"
 DEVICES = "devices"
 CONF_VA_BROWSER_IDS = "va_browser_ids"
 CONF_MIC_DEVICE = "mic_device"
+CONF_DEVICE_STYLE = "device_style"
 CONF_MEDIAPLAYER_DEVICE = "mediaplayer_device"
 CONF_MUSICPLAYER_DEVICE = "musicplayer_device"
 CONF_DISPLAY_DEVICE = "display_device"

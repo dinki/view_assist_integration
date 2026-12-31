@@ -339,10 +339,29 @@ def get_alarm_switch_entity_id(hass: HomeAssistant, mic_entity_id: str) -> str |
     return _get_vaca_switch_entity_id(hass, mic_entity_id, "alarm")
 
 
+def get_screen_switch_entity_id(hass: HomeAssistant, mic_entity_id: str) -> str | None:
+    """Get the VACA screen on switch entity id relating to the mic entity."""
+    return _get_vaca_switch_entity_id(hass, mic_entity_id, "screen_on")
+
+
+def get_connected_sensor_entity_id(
+    hass: HomeAssistant, mic_entity_id: str
+) -> str | None:
+    """Get the VACA connected sensor entity id relating to the mic entity."""
+    return _get_vaca_entity_id(hass, mic_entity_id, "binary_sensor", "connected")
+
+
 def _get_vaca_switch_entity_id(
     hass: HomeAssistant, mic_entity_id: str, key: str
 ) -> str | None:
     """Get the entity id of a VACA switch relating to the mic entity."""
+    return _get_vaca_entity_id(hass, mic_entity_id, "switch", key)
+
+
+def _get_vaca_entity_id(
+    hass: HomeAssistant, mic_entity_id: str, domain: str, key: str
+) -> str | None:
+    """Get the entity id of a VACA entity relating to the mic entity."""
     entity_registry = er.async_get(hass)
     if (mic_entity := entity_registry.async_get(mic_entity_id)) and (
         mic_entity.platform == VACA_DOMAIN
@@ -351,7 +370,7 @@ def _get_vaca_switch_entity_id(
             entity_registry, mic_entity.device_id
         ):
             if (
-                entity.domain == "switch"
+                entity.domain == domain
                 and entity.platform == VACA_DOMAIN
                 and (entity.unique_id or "").endswith(f"-{key}")
             ):

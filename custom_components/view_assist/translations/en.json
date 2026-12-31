@@ -73,9 +73,11 @@
           "display_device": "Display Device",
           "intent_device": "Intent Device (optional)",
           "orientation_sensor": "Orientation Sensor (optional)",
+          "device_style": "Device style",
           "dev_mimic": "Mimic for view development"
         },
         "data_description": {
+          "device_style": "The picture and icon of this satellite in View Assist Settings",
           "name": "The View Assist satellite name",
           "mic_device": "The microphone device for this satellite",
           "mediaplayer_device": "The media player device for this satellite",
@@ -339,6 +341,13 @@
         "audio_only": "View Assist device with no display"
       }
     },
+    "device_style_selector": {
+      "options": {
+        "auto": "Automatic",
+        "voice_pe": "Home Assistant Voice Preview Edition",
+        "echo_dot": "Echo Dot"
+      }
+    },
     "assist_prompt_selector": {
       "options": {
         "blur_pop_up": "Blurs the screen and shows pop up",
@@ -458,10 +467,9 @@
         "retry": "Try again",
         "add_satellite": "Add A Satellite",
         "mirror": "Mirror",
-        "mirror_not_connected": "Not connected",
         "mirroring": "Mirroring {name}",
         "mirror_stop": "Stop mirroring",
-        "mirror_lost": "{name} is not connected. This is the last view it reported.",
+        "mirror_lost": "{name} is not connected.",
         "mirror_hint": "This is a matching copy, not a picture of the screen. Scrolling and pop-ups opened by touch are not shown.",
         "command_title": "Send a command",
         "command_intro": "It runs on {name}, as if someone there had said it. The reply is spoken there too.",
@@ -486,8 +494,18 @@
         "plugins_open": "Open Plugins",
         "your_devices": "Your devices",
         "no_devices": "There are no devices yet. Add a satellite to get started.",
-        "voice_only": "Voice only, no screen",
-        "has_display": "Has a screen",
+        "group_displays": "With a screen",
+        "group_voice": "Voice only",
+        "status_connected": "Connected",
+        "status_screen_off": "Connected, screen off",
+        "status_no_view": "Connected, View Assist is not open",
+        "status_disconnected": "Disconnected",
+        "status_no_area": "No area",
+        "blank_screen_off": "Screen off",
+        "blank_no_view": "View Assist is not open",
+        "blank_disconnected": "Disconnected",
+        "screen_wake": "Wake screen",
+        "screen_wake_failed": "The screen could not be turned on",
         "device_open": "Settings",
         "developer": "For developers",
         "developer_intro": "The View Assist dashboard is what your displays show. It is not meant for everyday use on a computer. Open it here to build or edit views.",

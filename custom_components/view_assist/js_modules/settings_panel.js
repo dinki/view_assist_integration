@@ -29,6 +29,35 @@ const STYLES = `
   button:focus-visible { outline: medium solid var(--primary-color); }
   button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary-color) 18%, transparent); color: var(--primary-color); font-weight: 500; }
   nav button { display: flex; align-items: center; gap: 0.6em; width: 100%; text-align: left; }
+  nav .group { padding: 0.8em 0.95em 0.2em; font-size: 0.8em; color: var(--secondary-text-color); }
+  :host([narrow]) nav .group { flex-basis: 100%; }
+  nav .offline { margin-left: auto; --mdc-icon-size: 1.2em; color: var(--error-color); }
+  nav .offline + .dot { margin-left: 0; }
+  .device-icon { flex: none; display: inline-flex; width: 1.5em; height: 1.5em; }
+  .device-icon svg { width: 100%; height: 100%; }
+  .state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em 0.4em; font-size: 0.85em; color: var(--secondary-text-color); }
+  .state ha-icon { flex: none; --mdc-icon-size: 1.3em; }
+  .state.connected ha-icon { color: var(--success-color); }
+  .state.disconnected ha-icon { color: var(--error-color); }
+  .state button { padding: 0.2em 0.6em; color: var(--primary-color); }
+  .state .failed { color: var(--error-color); }
+  .preview .state, .speaker .state { justify-content: center; font-size: 1em; }
+  .live { width: 100%; min-height: 0.1em; }
+  .mockup > .state { margin: 0.6em 0; }
+  .blank { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4em; box-sizing: border-box; width: 100%;
+    aspect-ratio: 1.8; border-radius: 0.75em; background: black; color: #9aa5ad; }
+  .blank ha-icon { --mdc-icon-size: 2.6em; }
+  .live.large .blank { max-width: 40em; margin: 0 auto; }
+  .bezel .live { position: absolute; inset: 0.6em; width: auto; }
+  .bezel .live .blank { height: 100%; aspect-ratio: auto; border-radius: 0.4em; }
+  .bezel .live .mirror-box { inset: 0; }
+  .bezel .live .waiting { inset: 0; }
+  .figure { position: relative; display: flex; justify-content: center; width: 100%; }
+  .bezel .figure { position: absolute; inset: 0; }
+  .figure.offline svg { opacity: 0.35; }
+  .figure > ha-icon { position: absolute; bottom: 8%; left: 50%; transform: translateX(1.2em); --mdc-icon-size: 1.8em; padding: 0.3em; border-radius: 50%;
+    background: var(--card-background-color); color: var(--error-color); }
+  .about.mockup h4 { margin: 1.2em 0 0; font-size: 1em; font-weight: 500; color: var(--secondary-text-color); }
   .dot { margin-left: auto; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--primary-color); }
   .tabs { display: flex; flex-wrap: wrap; gap: 0.2em; margin: 0.6em 0; }
   .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) minmax(0, 3fr); gap: 0.4em 1em; align-items: center;
@@ -68,7 +97,7 @@ const STYLES = `
   .speaker { box-sizing: border-box; padding: 1em; text-align: center; }
   .speaker svg { width: 30%; max-width: 30vh; }
   .mirror-screen { position: relative; overflow: hidden; margin: 0 auto; border-radius: 0.75em; background: black; }
-  .mirror-screen.lost { opacity: 0.35; }
+  .mirror-screen.lost { visibility: hidden; }
   .mirror-screen iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
   .separator { border-top: medium solid var(--divider-color); margin: 0.8em 0.4em 0.4em; padding: 0.8em 0.4em 0; font-size: 0.85em; color: var(--secondary-text-color); }
   :host([narrow]) .separator { flex-basis: 100%; }
@@ -185,6 +214,51 @@ const VOICE_DEVICE = `
     <circle cx="86" cy="34" r="2" fill="#8d8d89"/>
     <circle cx="114" cy="34" r="2" fill="#8d8d89"/>
   </svg>`;
+
+// A drawing of an Echo Dot from above
+const ECHO_DOT_DEVICE = `
+  <svg viewBox="0 0 200 200" aria-hidden="true">
+    <circle cx="100" cy="100" r="84" fill="#1d1f22" stroke="#4a4e53" stroke-width="2"/>
+    <circle cx="100" cy="100" r="74" fill="none" stroke="#18bcf2" stroke-width="6"/>
+    <circle cx="100" cy="100" r="69" fill="#2c2f33"/>
+    <g fill="none" stroke="#b9bec3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M100 47v18M91 56h18M91 144h18"/>
+      <circle cx="56" cy="100" r="9"/>
+      <path d="M50 106l12-12"/>
+    </g>
+    <circle cx="144" cy="100" r="6" fill="#b9bec3"/>
+    <g fill="#0f1012">
+      <circle cx="100" cy="100" r="2.5"/>
+      <circle cx="122" cy="78" r="2.5"/><circle cx="78" cy="78" r="2.5"/>
+      <circle cx="122" cy="122" r="2.5"/><circle cx="78" cy="122" r="2.5"/>
+    </g>
+  </svg>`;
+
+// Material Design has no icons that look like these
+const VOICE_DEVICE_ICON = `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <rect x="3" y="3" width="18" height="18" rx="4.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
+  </svg>`;
+const ECHO_DOT_ICON = `
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <circle cx="12" cy="12" r="9"/>
+    <g fill="currentColor" stroke="none"><circle cx="12" cy="7.5" r="1.2"/><circle cx="12" cy="16.5" r="1.2"/><circle cx="7.5" cy="12" r="1.2"/><circle cx="16.5" cy="12" r="1.2"/></g>
+  </svg>`;
+
+// What a voice-only satellite looks like, by its device style
+const VOICE_STYLES = {
+  voice_pe: { drawing: VOICE_DEVICE, icon: VOICE_DEVICE_ICON },
+  echo_dot: { drawing: ECHO_DOT_DEVICE, icon: ECHO_DOT_ICON },
+};
+const DEVICE_STYLE = "core.device_style";
+
+const STATUS_INTERVAL = 5000;
+const STATUS_ICONS = {
+  connected: "mdi:check-circle-outline",
+  screen_off: "mdi:monitor-off",
+  no_view: "mdi:application-outline",
+  disconnected: "mdi:wifi-off",
+};
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const isEmpty = (value) =>
@@ -1965,26 +2039,13 @@ class MirrorPage {
     return this._panel._text(key, values);
   }
 
-  async render(main) {
-    this.stop();
-    const page = (this._page = create("div", "mockup"));
-    main.append(page);
-    page.append(create("div", "notice", "…"));
-    let devices;
-    try {
-      ({ devices } = await this._panel._call({ type: `${DOMAIN}/mirror/devices` }));
-    } catch (err) {
-      console.error("View Assist mirror:", err);
-      page.replaceChildren(create("div", "notice", this._text("load_failed")));
-      return;
-    }
-    if (page !== this._page) return;
-    const voice = this._panel._entries.find((entry) => entry.entry_id === this._chosen && entry.preview === "voice");
-    const device = devices.find(({ entry_id: entryId }) => entryId === this._chosen);
-    if (voice) this._startVoice(voice);
-    else if (device) this._start(device);
-    // The satellite was removed
-    else this._panel._openPage("welcome");
+  render(main) {
+    this._page = create("div", "mockup");
+    main.append(this._page);
+    const entry = this._panel._entries.find((item) => item.entry_id === this._chosen);
+    if (!entry) this._page.append(create("div", "notice", this._text("load_failed")));
+    else if (entry.preview === "voice") this._startVoice(entry);
+    else this._start(entry);
   }
 
   // Sets the satellite that is shown when the page is opened
@@ -1992,26 +2053,29 @@ class MirrorPage {
     this._chosen = entryId;
   }
 
-  _start(device) {
-    const bar = create("div", "mirror-bar");
-    const stop = create("button", "outlined", this._text("mirror_stop"));
-    stop.addEventListener("click", () => this._panel._openPage("welcome"));
-    bar.append(create("span", "", this._text("mirroring", { name: device.title })), stop);
-    const { elements, stop: stopScreen } = createMirrorScreen(this._panel, device, 0.7);
-    this._page.replaceChildren(bar, ...elements, this._createCommand(device, DISPLAY_EXAMPLES));
-    this._stop = stopScreen;
+  _start(entry) {
+    const stop = this._createBar("mirroring", "mirror_stop", entry);
+    this._page.append(
+      this._panel._createState(entry), this._panel._createLiveScreen(entry, 0.7), this._createCommand(entry, DISPLAY_EXAMPLES)
+    );
     stop.focus();
   }
 
   _startVoice(entry) {
-    const bar = create("div", "mirror-bar");
-    const done = create("button", "outlined", this._text("command_done"));
-    done.addEventListener("click", () => this._panel._openPage("welcome"));
-    bar.append(create("span", "", this._text("command_trying", { name: entry.title })), done);
+    const done = this._createBar("command_trying", "command_done", entry);
     const speaker = create("div", "speaker");
-    speaker.innerHTML = VOICE_DEVICE;
-    this._page.replaceChildren(bar, speaker, this._createCommand(entry, VOICE_EXAMPLES));
+    speaker.append(this._panel._createFigure(entry), this._panel._createState(entry));
+    this._page.append(speaker, this._createCommand(entry, VOICE_EXAMPLES));
     done.focus();
+  }
+
+  _createBar(title, label, entry) {
+    const bar = create("div", "mirror-bar");
+    const button = create("button", "outlined", this._text(label));
+    button.addEventListener("click", () => this._panel._openPage("welcome"));
+    bar.append(create("span", "", this._text(title, { name: entry.title })), button);
+    this._page.append(bar);
+    return button;
   }
 
   // Runs commands on the satellite as if they were said to it
@@ -2061,11 +2125,6 @@ class MirrorPage {
     list.append(...chips);
     section.append(create("h3", "", this._text("command_title")), create("div", "hint", this._text("command_intro", { name: title })), list, form, reply);
     return section;
-  }
-
-  stop() {
-    this._stop?.();
-    this._stop = this._page = undefined;
   }
 }
 
@@ -3329,6 +3388,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._selectors = [];
     // Ends the live screens on the page that is shown
     this._stops = [];
+    // Called when the status of a satellite on the page that is shown changes
+    this._watchers = [];
     this._tab = "display";
     // The welcome page or a voice settings page; undefined while an entry is shown
     this._page = "welcome";
@@ -3356,10 +3417,14 @@ class ViewAssistSettingsPanel extends HTMLElement {
 
   connectedCallback() {
     window.addEventListener("beforeunload", this._beforeUnload);
+    this._statusTimer = setInterval(() => {
+      if (!document.hidden) this._refreshStatus();
+    }, STATUS_INTERVAL);
   }
 
   disconnectedCallback() {
     window.removeEventListener("beforeunload", this._beforeUnload);
+    clearInterval(this._statusTimer);
     // The mirror is left as a list, for when the panel is shown again
     if (this._page === "mirror" && this._nav) this._render();
   }
@@ -3400,7 +3465,9 @@ class ViewAssistSettingsPanel extends HTMLElement {
 
   async _load() {
     const { entries } = await this._call({ type: `${DOMAIN}/settings/get` });
-    this._entries = entries;
+    // The server sorts them by name
+    const isVoice = ({ preview }) => preview === "voice";
+    this._entries = [...entries.filter((entry) => !isVoice(entry)), ...entries.filter(isVoice)];
     if (!this._entry()) this._entryId = entries[0]?.entry_id;
   }
 
@@ -3445,9 +3512,9 @@ class ViewAssistSettingsPanel extends HTMLElement {
     const tabs = [...new Set(entry.fields.map((field) => field.tab))];
     if (!tabs.includes(this._tab)) this._tab = tabs[0];
 
-    this._mirror.stop();
     this._stops.forEach((stop) => stop());
     this._stops = [];
+    this._watchers = [];
     this._nav = create("nav", "card");
     this._renderNav();
 
@@ -3504,9 +3571,11 @@ class ViewAssistSettingsPanel extends HTMLElement {
     hero.append(create("h2", "", this._text("notice_title")), create("p", "", this._text("welcome_intro")));
 
     const satellites = this._entries.filter((entry) => !entry.is_master);
-    const devices = create("div", "devices");
-    const tiles = new Map(satellites.map((entry) => [entry.entry_id, this._createSatellite(entry)]));
-    devices.append(...[...tiles.values()].map(({ tile }) => tile));
+    const devices = this._groupSatellites().flatMap(([title, entries]) => {
+      const list = create("div", "devices");
+      list.append(...entries.map((entry) => this._createSatellite(entry)));
+      return [create("h4", "", this._text(title)), list];
+    });
     const columns = create("div", "columns");
     columns.append(
       this._createSection("add_satellite", "welcome_add", this._createButton(this._text("add_satellite"), () => this._addSatellite())),
@@ -3515,12 +3584,11 @@ class ViewAssistSettingsPanel extends HTMLElement {
     const about = create("div", "about mockup");
     about.append(
       create("h3", "", this._text("your_devices")),
-      satellites.length ? devices : create("p", "hint", this._text("no_devices")),
+      ...(satellites.length ? devices : [create("p", "hint", this._text("no_devices"))]),
       columns,
       this._createDeveloper()
     );
     main.append(hero, about);
-    this._showScreens(devices, tiles);
   }
 
   _createSection(title, text, ...buttons) {
@@ -3531,36 +3599,156 @@ class ViewAssistSettingsPanel extends HTMLElement {
     return section;
   }
 
-  // Each screen is a page of Home Assistant, so it is only loaded once it is in view
-  async _showScreens(list, tiles) {
-    let devices;
+  // The satellites with a screen, and then the others
+  _groupSatellites() {
+    const satellites = this._entries.filter((entry) => !entry.is_master);
+    return [
+      ["group_displays", satellites.filter(({ preview }) => preview !== "voice")],
+      ["group_voice", satellites.filter(({ preview }) => preview === "voice")],
+    ].filter(([, entries]) => entries.length);
+  }
+
+  // Runs now, and again when the status or the device style of the satellite changes
+  _watch(entry, update) {
+    this._watchers.push({ entryId: entry.entry_id, update });
+    update();
+  }
+
+  _notifyWatchers(entry) {
+    this._watchers.filter(({ entryId }) => entryId === entry.entry_id).forEach(({ update }) => update());
+  }
+
+  async _refreshStatus() {
+    if (!this._entries || !this._nav) return;
+    let statuses;
     try {
-      ({ devices } = await this._call({ type: `${DOMAIN}/mirror/devices` }));
+      statuses = await this._hass.callWS({ type: `${DOMAIN}/satellites/status` });
     } catch (err) {
-      console.error("View Assist mirror:", err);
+      // Home Assistant may be restarting. The next try is soon
+      console.debug("View Assist status:", err);
       return;
     }
-    // The user may have moved to another page by now
-    if (!list.isConnected) return;
-    const waiting = new Map();
-    const observer = new IntersectionObserver((changes) => {
-      changes.filter(({ isIntersecting }) => isIntersecting).forEach(({ target }) => {
-        observer.unobserve(target);
-        const { device, state } = waiting.get(target);
-        const { box, stop } = createMirrorScreen(this, device, undefined, (connected) => {
-          state.textContent = this._text(connected ? "has_display" : "mirror_not_connected");
-        });
-        target.replaceWith(box);
-        this._stops.push(stop);
+    const changed = this._entries.filter((entry) => statuses[entry.entry_id] && !same(statuses[entry.entry_id], entry.status));
+    changed.forEach((entry) => {
+      entry.status = statuses[entry.entry_id];
+      this._notifyWatchers(entry);
+    });
+    if (changed.length) this._renderNav();
+  }
+
+  _getVoiceStyle(entry) {
+    const draft = this._drafts[entry.entry_id]?.[DEVICE_STYLE];
+    const style = draft === undefined ? entry.fields.find(({ id }) => id === DEVICE_STYLE)?.value : draft;
+    return VOICE_STYLES[style] ?? VOICE_STYLES[entry.detected_style] ?? VOICE_STYLES.voice_pe;
+  }
+
+  _createDeviceIcon(entry) {
+    if (entry.preview !== "voice") return createIcon(entry.is_master ? "mdi:cog" : "mdi:tablet");
+    const icon = create("span", "device-icon");
+    icon.innerHTML = this._getVoiceStyle(entry).icon;
+    return icon;
+  }
+
+  // A drawing of a voice-only satellite
+  _createFigure(entry) {
+    const figure = create("div", "figure");
+    this._watch(entry, () => {
+      const isOffline = entry.status.state === "disconnected";
+      figure.classList.toggle("offline", isOffline);
+      figure.innerHTML = this._getVoiceStyle(entry).drawing;
+      if (isOffline) figure.append(createIcon(STATUS_ICONS.disconnected));
+    });
+    return figure;
+  }
+
+  // The connection and the area of a satellite, with a button if its screen is off
+  _createState(entry) {
+    const line = create("div");
+    line.setAttribute("role", "status");
+    this._watch(entry, () => {
+      const { state, area } = entry.status;
+      line.className = `state ${state}`;
+      line.replaceChildren(
+        createIcon(STATUS_ICONS[state]),
+        create("span", "", `${this._text(`status_${state}`)} · ${area ?? this._text("status_no_area")}`)
+      );
+      if (state !== "screen_off") return;
+      const wake = create("button", "", this._text("screen_wake"));
+      wake.setAttribute("aria-label", `${this._text("screen_wake")}: ${entry.title}`);
+      wake.addEventListener("click", async () => {
+        wake.disabled = true;
+        line.querySelector(".failed")?.remove();
+        try {
+          await this._call({ type: `${DOMAIN}/satellites/wake`, entry_id: entry.entry_id });
+          await this._refreshStatus();
+        } catch (err) {
+          console.error("View Assist wake:", err);
+          line.append(create("span", "failed", this._text("screen_wake_failed")));
+        }
+        wake.disabled = false;
       });
+      line.append(wake);
     });
-    this._stops.push(() => observer.disconnect());
-    devices.forEach((device) => {
-      const { screen, state } = tiles.get(device.entry_id) ?? {};
-      if (!screen) return;
-      waiting.set(screen, { device, state });
-      observer.observe(screen);
+    return line;
+  }
+
+  // What a satellite shows now, or why there is nothing to see. Without a maximum height it
+  // fills its box. Each live screen is a page of Home Assistant, so it is loaded once in view
+  _createLiveScreen(entry, maxHeight) {
+    const live = create("div", maxHeight ? "live large" : "live");
+    live.append(create("div", "waiting"));
+    let isVisible = false;
+    let shown;
+    let stop;
+    const end = () => {
+      stop?.();
+      stop = undefined;
+    };
+    const update = async () => {
+      const { state } = entry.status;
+      if (!isVisible || state === shown) return;
+      shown = state;
+      end();
+      if (state !== "connected") {
+        const blank = create("div", "blank");
+        blank.append(createIcon(STATUS_ICONS[state]), create("span", "", this._text(`blank_${state}`)));
+        live.replaceChildren(blank);
+        return;
+      }
+      live.replaceChildren(create("div", "waiting"));
+      let device;
+      try {
+        const { devices } = await this._call({ type: `${DOMAIN}/mirror/devices` });
+        device = devices.find(({ entry_id: entryId }) => entryId === entry.entry_id);
+      } catch (err) {
+        console.error("View Assist mirror:", err);
+      }
+      // The satellite may have changed, or the user moved to another page by now
+      if (shown !== "connected" || stop || !live.isConnected) return;
+      if (!device) {
+        live.replaceChildren(create("div", "notice", this._text("load_failed")));
+        return;
+      }
+      const mirror = createMirrorScreen(this, device, maxHeight, (connected) => {
+        if (!connected) this._refreshStatus();
+      });
+      stop = mirror.stop;
+      live.replaceChildren(...(maxHeight ? mirror.elements : [mirror.box]));
+    };
+    const observer = new IntersectionObserver((changes) => {
+      if (!changes.some(({ isIntersecting }) => isIntersecting)) return;
+      observer.disconnect();
+      isVisible = true;
+      update();
     });
+    observer.observe(live);
+    this._stops.push(() => {
+      shown = undefined;
+      observer.disconnect();
+      end();
+    });
+    this._watch(entry, update);
+    return live;
   }
 
   _createButton(text, onClick) {
@@ -3578,9 +3766,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     };
     const tile = create("div", "device");
     const bezel = create("div", isVoice ? "bezel voice" : "bezel");
-    const screen = isVoice ? undefined : create("div", "waiting");
-    if (isVoice) bezel.innerHTML = VOICE_DEVICE;
-    else bezel.append(screen);
+    bezel.append(isVoice ? this._createFigure(entry) : this._createLiveScreen(entry));
     // The same as the first button below, so it is left out for the keyboard and screen readers
     const cover = create("button", "cover");
     cover.tabIndex = -1;
@@ -3598,9 +3784,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
     };
     addLink(isVoice ? "command_try" : "mirror", openMirror);
     addLink("device_open", openSettings);
-    const state = create("div", "hint", this._text(isVoice ? "voice_only" : "has_display"));
-    tile.append(bezel, line, state);
-    return { tile, screen, state };
+    tile.append(bezel, line, this._createState(entry));
+    return tile;
   }
 
   // The dashboard is only opened from here on a computer, so its notice is not needed there
@@ -3648,10 +3833,16 @@ class ViewAssistSettingsPanel extends HTMLElement {
   }
 
   _renderNav() {
-    const buttons = this._entries.map((entry) => {
+    const createEntry = (entry) => {
       const button = create("button");
       button.setAttribute("aria-pressed", !this._page && entry.entry_id === this._entryId);
-      button.append(createIcon(entry.is_master ? "mdi:cog" : "mdi:tablet"), create("span", "", this._title(entry)));
+      button.append(this._createDeviceIcon(entry), create("span", "", this._title(entry)));
+      if (entry.status?.state === "disconnected") {
+        const offline = createIcon(STATUS_ICONS.disconnected);
+        offline.className = "offline";
+        offline.title = this._text("status_disconnected");
+        button.append(offline);
+      }
       if (this._isDirty(entry.entry_id)) {
         const dot = create("span", "dot");
         dot.title = this._text("unsaved");
@@ -3659,7 +3850,11 @@ class ViewAssistSettingsPanel extends HTMLElement {
       }
       button.addEventListener("click", () => this._openEntry(entry));
       return button;
-    });
+    };
+    const buttons = [
+      ...this._entries.filter((entry) => entry.is_master).map(createEntry),
+      ...this._groupSatellites().flatMap(([title, entries]) => [create("div", "group", this._text(title)), ...entries.map(createEntry)]),
+    ];
     const add = create("button");
     add.append(createIcon("mdi:plus"), create("span", "", this._text("add_satellite")));
     add.addEventListener("click", () => this._addSatellite());
@@ -3682,34 +3877,10 @@ class ViewAssistSettingsPanel extends HTMLElement {
   }
 
   _renderPreview(entry) {
-    const preview = create("div", "preview");
-    if (entry.preview === "voice") {
-      preview.innerHTML = VOICE_DEVICE;
-      return preview;
-    }
-    preview.classList.add("mockup");
-    preview.append(create("div", "notice", "…"));
-    this._showMirror(entry, preview);
+    const isVoice = entry.preview === "voice";
+    const preview = create("div", isVoice ? "preview" : "preview mockup");
+    preview.append(isVoice ? this._createFigure(entry) : this._createLiveScreen(entry, 0.5), this._createState(entry));
     return preview;
-  }
-
-  async _showMirror(entry, preview) {
-    let device;
-    try {
-      const { devices } = await this._call({ type: `${DOMAIN}/mirror/devices` });
-      device = devices.find(({ entry_id: entryId }) => entryId === entry.entry_id);
-    } catch (err) {
-      console.error("View Assist mirror:", err);
-    }
-    // The user may have moved to another page by now
-    if (!preview.isConnected) return;
-    if (!device) {
-      preview.replaceChildren(create("div", "notice", this._text("load_failed")));
-      return;
-    }
-    const { elements, stop } = createMirrorScreen(this, device, 0.5);
-    preview.replaceChildren(...elements);
-    this._stops.push(stop);
   }
 
   _renderField(entry, field) {
@@ -4038,6 +4209,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     else draft[field.id] = value;
     if (this._errors[entry.entry_id]) delete this._errors[entry.entry_id][field.id];
     this._renderNav();
+    if (field.id === DEVICE_STYLE) this._notifyWatchers(entry);
     this._updateStatus();
   }
 
