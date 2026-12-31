@@ -305,3 +305,9 @@ responses:
         {% else %}
             Playing a random mix.
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  music_control:
+    name: "Music control"
+    example: "shuffle the music"
