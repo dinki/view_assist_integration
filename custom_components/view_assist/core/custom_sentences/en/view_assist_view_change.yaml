@@ -51,3 +51,9 @@ responses:
         {% else %}
             "Setting view to {{view}}"
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  view_change:
+    name: "Change view"
+    example: "go to the weather view"

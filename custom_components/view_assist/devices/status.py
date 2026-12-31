@@ -192,6 +192,11 @@ class StatusManager(DeviceModule, Status):
         self._event_listeners: dict[str, list[CALLBACK_TYPE]] = {}
         self.memory: TemporaryMemory = TemporaryMemory()
         self.force_activity_timeout_flag: bool = False
+        # Use by a person or an automation, unlike last_activity which also counts
+        # the view changes that View Assist makes itself
+        self.last_user_activity: datetime | None = None
+        self.attract_active: bool = False
+        self.attract_command_running: bool = False
 
         # Device entry events
         self._config.async_on_unload(
@@ -210,6 +215,9 @@ class StatusManager(DeviceModule, Status):
         if not name.startswith("_") and name not in [
             "force_activity_timeout_flag",
             "last_activity",
+            "last_user_activity",
+            "attract_active",
+            "attract_command_running",
         ]:
             if self._initialised:
                 # Only set to false if false.  If True or None then set True
@@ -260,6 +268,11 @@ class StatusManager(DeviceModule, Status):
     def register_activity(self) -> None:
         """Register the last activity for the device."""
         self.last_activity = dt_util.now()
+
+    def register_user_activity(self) -> None:
+        """Register that the device is being used, which ends attract mode."""
+        self.last_user_activity = dt_util.now()
+        self.attract_active = False
 
     def force_activity_timeout(self, delay: int = 1) -> None:
         """Force an activity timeout for the device."""
@@ -359,6 +372,12 @@ class StatusManager(DeviceModule, Status):
             # Register activity first to prevent immediate timeout
             self.register_activity()
             self.assist_state = event.payload.get("state", AssistSatelliteState.IDLE)
+            # A spoken attract mode reply also changes the state
+            if not self.attract_command_running or self.assist_state in (
+                AssistSatelliteState.LISTENING,
+                AssistSatelliteState.PROCESSING,
+            ):
+                self.register_user_activity()
 
             # Register state with chat log monitor to support last conversation statuses
             if clm := ConversationMonitor.get(self._hass):
@@ -386,6 +405,8 @@ class StatusManager(DeviceModule, Status):
                 self.timers = tm.get_timers_as_dict(entity_id=self.entity_id)
                 self.has_timers = len(self.timers) > 0
             self.register_activity()
+            if not self.attract_command_running:
+                self.register_user_activity()
             _LOGGER.debug(
                 "Timers event for device %s: %s",
                 self._config.runtime_data.core.name,
@@ -454,12 +475,14 @@ class StatusManager(DeviceModule, Status):
                 event.payload,
             )
             payload = event.payload
-            if "intent" in payload and payload.get("intent"):
-                self.last_intent = payload.get("intent")
-            if "command" in payload and payload.get("command"):
-                self.last_command = payload.get("command")
-            if "response" in payload and payload.get("response"):
-                self.last_response = payload.get("response")
+            # Attract mode must not replace what someone last said and heard
+            if not self.attract_active:
+                if "intent" in payload and payload.get("intent"):
+                    self.last_intent = payload.get("intent")
+                if "command" in payload and payload.get("command"):
+                    self.last_command = payload.get("command")
+                if "response" in payload and payload.get("response"):
+                    self.last_response = payload.get("response")
             if "view_data" in payload and payload.get("view_data"):
                 if self.view_data:
                     self.view_data.update(payload.get("view_data"))
@@ -480,12 +503,18 @@ class StatusManager(DeviceModule, Status):
                 self._config.runtime_data.core.name,
             )
             self.register_activity()
+            self.register_user_activity()
 
         # Set activity timeout for navigation if set
         elif event_type == VAEventType.NAVIGATION:
             timeout = event.payload.get("timeout")
             if timeout is not None:
                 self.current_activity_timeout = timeout
+            # A view opened by an automation, such as a doorbell camera, takes over
+            path = event.payload["path"].strip("/")
+            home = self.config.dashboard.home.strip("/")
+            if not self.attract_command_running and path != home:
+                self.register_user_activity()
 
         elif event_type == VAEventType.STATUS_ITEM_CHANGE:
             for attr, value in event.payload.items():

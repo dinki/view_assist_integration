@@ -81,3 +81,9 @@ responses:
                 Showing all thermostats.
             {% endif %}
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  thermostat:
+    name: "Thermostat"
+    example: "set the thermostat to 71"

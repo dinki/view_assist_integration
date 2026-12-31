@@ -172,6 +172,24 @@ class TapActionsConfig:
 
 
 @dataclass
+class AttractConfig:
+    """Attract mode settings class.
+
+    Each item has a name, which is the phrase to run unless it has an action.
+    """
+
+    enabled: bool = False
+    idle_minutes: float = 10
+    screens: float = 3
+    screen_seconds: float = 20
+    start_time: str | None = None
+    end_time: str | None = None
+    speak: bool = False
+    include_master: bool = False
+    items: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
 class DashboardConfig:
     """Class to hold dashboard config data."""
 
@@ -198,6 +216,7 @@ class DashboardConfig:
     background_settings: BackgroundConfig = field(default_factory=BackgroundConfig)
     display_settings: DisplayConfig = field(default_factory=DisplayConfig)
     tap_actions: TapActionsConfig = field(default_factory=TapActionsConfig)
+    attract_settings: AttractConfig = field(default_factory=AttractConfig)
 
 
 @dataclass
@@ -250,6 +269,8 @@ class MasterConfigRuntimeData:
         self.default: DefaultConfig = DefaultConfig()
         self.developer_settings: DeveloperConfig = DeveloperConfig()
         self.experimental: ExperimentalConfig = ExperimentalConfig()
+        # Variable values by name, for each intent feature
+        self.intent_variables: dict[str, dict[str, Any]] = {}
         # Extra data for holding key/value pairs passed in by set_state service call
         self.extra_data: dict[str, Any] = {}
 
@@ -264,6 +285,8 @@ class DeviceRuntimeData:
         self.default: DefaultConfig = DefaultConfig()
         self.runtime_config_overrides: RuntimeConfigOverrides = RuntimeConfigOverrides()
 
+        # Variable values by name, for each intent feature
+        self.intent_variables: dict[str, dict[str, Any]] = {}
         # Extra data for holding key/value pairs passed in by set_state service call
         self.extra_data: dict[str, Any] = {}
 

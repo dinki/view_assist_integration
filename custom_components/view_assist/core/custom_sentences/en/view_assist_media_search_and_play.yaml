@@ -30,3 +30,9 @@ responses:
             {% endif %}
             {{ end }}
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  media_search_and_play:
+    name: "Play media"
+    example: "play some jazz"

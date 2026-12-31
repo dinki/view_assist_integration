@@ -210,3 +210,9 @@ responses:
         {% elif slots.rain_band == 'likely' %}Yes, {{ slots.rain_word }} is likely {{ when }}{% if slots.rain_chance is not none %}, with a {{ slots.rain_chance }} percent chance{% endif %}.
         {% else %}Yes, heavy {{ slots.rain_word }} is expected {{ when }}{% if slots.rain_chance is not none %}, with a {{ slots.rain_chance }} percent chance{% endif %}.
         {% endif %}
+
+# Shown in the View Assist settings
+text:
+  weather:
+    name: "Weather"
+    example: "what is the weather"

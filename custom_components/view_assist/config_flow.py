@@ -35,12 +35,23 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 from homeassistant.util import slugify
 
 from .assets import AssetClass, AssetsManager
 from .assets.plugins import REQUIRED_PLUGINS, PluginManager, RepositoryManager
 from .const import (
+    CONF_ATTRACT_ENABLED,
+    CONF_ATTRACT_END_TIME,
+    CONF_ATTRACT_IDLE_MINUTES,
+    CONF_ATTRACT_INCLUDE_MASTER,
+    CONF_ATTRACT_ITEMS,
+    CONF_ATTRACT_SCREEN_SECONDS,
+    CONF_ATTRACT_SCREENS,
+    CONF_ATTRACT_SETTINGS,
+    CONF_ATTRACT_SPEAK,
+    CONF_ATTRACT_START_TIME,
     CONF_ASSIST_PROMPT,
     CONF_BACKGROUND,
     CONF_BACKGROUND_MODE,
@@ -227,6 +238,31 @@ def get_tap_action_selector(stored: str | list | None) -> ChooseSelector:
         choices = dict(reversed(choices.items()))
     return ChooseSelector(
         {"translation_key": "tap_action_choose_selector", "choices": choices}
+    )
+
+
+def get_core_config_schema(
+    hass: HomeAssistant, va_type: VAType, display_device: str | None = None
+) -> vol.Schema:
+    """Return schema for the core device configuration."""
+    if va_type not in (VAType.VIEW_AUDIO, VAType.VACA):
+        return BASE_DEVICE_SCHEMA
+    display_devices = get_display_devices(hass)
+    # Keep the configured display selectable while its browser is not connected
+    if display_device and display_device not in [d["value"] for d in display_devices]:
+        display_devices.append({"value": display_device, "label": display_device})
+    return BASE_DEVICE_SCHEMA.extend(
+        {
+            vol.Optional(CONF_ORIENTATION_SENSOR, default=vol.UNDEFINED): (
+                EntitySelector(EntitySelectorConfig(domain=SENSOR_DOMAIN))
+            ),
+            vol.Required(CONF_DISPLAY_DEVICE): SelectSelector(
+                SelectSelectorConfig(
+                    options=display_devices,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+        }
     )
 
 
@@ -419,6 +455,9 @@ async def get_dashboard_options_schema(
     schema[vol.Required(CONF_TAP_ACTIONS)] = section(
         vol.Schema(TAP_ACTIONS), options=SectionConfig(collapsed=True)
     )
+    schema[vol.Required(CONF_ATTRACT_SETTINGS)] = section(
+        get_attract_options_schema(is_master), options=SectionConfig(collapsed=True)
+    )
     return vol.Schema(schema)
 
 
@@ -556,6 +595,7 @@ CONF_VIEW_PARAMETER_VALUE = "value"
 
 # The object selector dialog shows these keys as the choice labels
 VIEW_PARAMETER_TEXT = "Text"
+VIEW_PARAMETER_SWITCH = "On/off"
 VIEW_PARAMETER_ENTITY = "Entity"
 VIEW_PARAMETER_LIST = "List"
 VIEW_PARAMETER_PAIRS = "Key/value"
@@ -579,6 +619,9 @@ VIEW_PARAMETERS_SCHEMA = vol.Schema(
                             "choose": {
                                 "choices": {
                                     VIEW_PARAMETER_TEXT: {"selector": {"text": {}}},
+                                    VIEW_PARAMETER_SWITCH: {
+                                        "selector": {"boolean": {}}
+                                    },
                                     VIEW_PARAMETER_ENTITY: {"selector": {"entity": {}}},
                                     VIEW_PARAMETER_LIST: {
                                         "selector": {"text": {"multiple": True}}
@@ -639,6 +682,8 @@ def wrap_view_parameters(
             choice = (
                 VIEW_PARAMETER_ENTITY if hass.states.get(value) else VIEW_PARAMETER_TEXT
             )
+        elif isinstance(value, bool):
+            choice = VIEW_PARAMETER_SWITCH
         elif isinstance(value, list) and all(isinstance(item, str) for item in value):
             choice = VIEW_PARAMETER_LIST
         else:
@@ -669,6 +714,47 @@ def get_menu_options_schema(is_master: bool) -> vol.Schema:
     return vol.Schema(
         {vol.Optional(CONF_MENU_INCLUDE_MASTER, default=False): BooleanSelector()}
     ).extend(MENU_ITEMS_SCHEMA.schema)
+
+
+def get_attract_options_schema(is_master: bool) -> vol.Schema:
+    """Return schema for attract mode."""
+
+    def number(minimum: int, maximum: int, unit: str | None = None) -> NumberSelector:
+        config = NumberSelectorConfig(
+            min=minimum, max=maximum, step=1, mode=NumberSelectorMode.BOX
+        )
+        if unit:
+            config["unit_of_measurement"] = unit
+        return NumberSelector(config)
+
+    include_master = (
+        {}
+        if is_master
+        else {vol.Optional(CONF_ATTRACT_INCLUDE_MASTER): BooleanSelector()}
+    )
+    return vol.Schema(
+        {
+            vol.Optional(CONF_ATTRACT_ENABLED): BooleanSelector(),
+            vol.Optional(CONF_ATTRACT_IDLE_MINUTES): number(1, 1440, "min"),
+            vol.Optional(CONF_ATTRACT_SCREENS): number(1, 50),
+            vol.Optional(CONF_ATTRACT_SCREEN_SECONDS): number(5, 3600, "s"),
+            vol.Optional(CONF_ATTRACT_START_TIME): TimeSelector(),
+            vol.Optional(CONF_ATTRACT_END_TIME): TimeSelector(),
+            vol.Optional(CONF_ATTRACT_SPEAK): BooleanSelector(),
+            **include_master,
+            vol.Optional(CONF_ATTRACT_ITEMS): ObjectSelector(
+                ObjectSelectorConfig(
+                    multiple=True,
+                    label_field="name",
+                    translation_key="attract_items_selector",
+                    fields={
+                        "name": {"required": True, "selector": {"text": {}}},
+                        "action": {"selector": {"action": {}}},
+                    },
+                )
+            ),
+        }
+    )
 
 
 def get_developer_options_schema(
@@ -961,27 +1047,14 @@ class ViewAssistOptionsFlowHandler(OptionsFlow):
             )
             return self.async_create_entry(data=None)
 
-        if self.va_type in DISPLAY_DEVICE_TYPES:
-            data_schema = BASE_DEVICE_SCHEMA.extend(
-                {
-                    vol.Optional(
-                        CONF_ORIENTATION_SENSOR, default=vol.UNDEFINED
-                    ): EntitySelector(EntitySelectorConfig(domain=SENSOR_DOMAIN)),
-                    vol.Required(CONF_DISPLAY_DEVICE): SelectSelector(
-                        SelectSelectorConfig(
-                            options=get_display_devices(self.hass, self.config_entry),
-                            mode=SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                }
-            )
-            data_schema = self.add_suggested_values_to_schema(
-                data_schema, self.config_entry.data
-            )
-        else:  # audio_only
-            data_schema = self.add_suggested_values_to_schema(
-                BASE_DEVICE_SCHEMA, self.config_entry.data
-            )
+        data_schema = self.add_suggested_values_to_schema(
+            get_core_config_schema(
+                self.hass,
+                self.va_type,
+                self.config_entry.data.get(CONF_DISPLAY_DEVICE),
+            ),
+            self.config_entry.data,
+        )
 
         # Show the form for the selected type
         return self.async_show_form(

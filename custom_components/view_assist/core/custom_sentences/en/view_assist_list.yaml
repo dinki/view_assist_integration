@@ -156,3 +156,8 @@ responses:
           You have {{count}} lists named: {{ lists[:-1] | join(", ") + ' and ' + lists | last }}
         {% endif %}
 
+# Shown in the View Assist settings
+text:
+  list:
+    name: "Lists"
+    example: "add milk to the shopping list"

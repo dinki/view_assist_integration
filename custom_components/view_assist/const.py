@@ -30,6 +30,7 @@ GITHUB_DEV_BRANCH = "dev"
 GITHUB_TOKEN_FILE = "github.token"
 DASHBOARD_VIEWS_GITHUB_PATH = "View Assist dashboard and views"
 BLUEPRINT_GITHUB_PATH = "View_Assist_custom_sentences"
+PLUGINS_GITHUB_PATH = "View_Assist_plugins"
 VIEWS_DIR = "views"
 COMMUNITY_VIEWS_DIR = "community_contributions"
 DASHBOARD_DIR = "dashboard"
@@ -58,7 +59,7 @@ JSMODULES = [
     {
         "name": "View Assist Helper",
         "filename": "view_assist.js",
-        "version": "1.0.32-rc20",
+        "version": "1.0.32-rc22",
     },
     {
         "name": "View Assist Card",
@@ -66,6 +67,10 @@ JSMODULES = [
         "version": "0.1.12",
     },
 ]
+SETTINGS_PANEL_URL = "view-assist-settings"
+SETTINGS_PANEL_FILENAME = "settings_panel.js"
+SETTINGS_PANEL_VERSION = "0.28.0"
+
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
 
@@ -79,7 +84,11 @@ PREDEFINED_VIEW_PARAMETERS = [
             "https://moxie.foxnews.com/google-publisher/latest.xml",
         ],
     },
+    {"name": "Weather Show Hourly Forecast", "value": False},
 ]
+
+# The same for the intents, by the key of the intent feature, such as "weather"
+PREDEFINED_INTENT_VARIABLES: dict[str, list[dict]] = {}
 
 # Keys in the temporary memory of a device
 LAST_READ_LIST = "last_read_list"
@@ -205,6 +214,17 @@ CONF_LONG_PRESS_ACTION = "long_press_action"
 TAP_ACTION_BUILT_IN = "built_in"
 TAP_ACTION_CUSTOM = "custom"
 
+CONF_ATTRACT_SETTINGS = "attract_settings"
+CONF_ATTRACT_ENABLED = "enabled"
+CONF_ATTRACT_IDLE_MINUTES = "idle_minutes"
+CONF_ATTRACT_SCREENS = "screens"
+CONF_ATTRACT_SCREEN_SECONDS = "screen_seconds"
+CONF_ATTRACT_START_TIME = "start_time"
+CONF_ATTRACT_END_TIME = "end_time"
+CONF_ATTRACT_SPEAK = "speak"
+CONF_ATTRACT_INCLUDE_MASTER = "include_master"
+CONF_ATTRACT_ITEMS = "items"
+
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_VIEW_TIMEOUT = "view_timeout"
 CONF_DO_NOT_DISTURB = "do_not_disturb"
@@ -223,6 +243,10 @@ CONF_EXPERIMENTAL_OPTIONS = "experimental_options"
 CONF_ENABLE_INTENT_OVERRIDES = "enable_intent_overrides"
 CONF_INSTALL_CUSTOM_SENTENCES = "install_custom_sentences"
 CONF_USE_LLM_FOR_TIMER_ENHANCEMENT = "use_llm_for_timer_enhancement"
+
+# Voice settings of the side panel
+CONF_DISABLED_INTENTS = "disabled_intents"
+CONF_INTENT_VARIABLES = "intent_variables"
 
 # Legacy
 CONF_MIC_TYPE = "mic_type"
@@ -267,6 +291,14 @@ DEFAULT_VALUES = {
         CONF_SINGLE_TAP_ACTION: VATapAction.HOLD,
         CONF_DOUBLE_TAP_ACTION: VATapAction.UNHOLD,
         CONF_LONG_PRESS_ACTION: VATapAction.TOGGLE_MUTE,
+    },
+    CONF_ATTRACT_SETTINGS: {
+        CONF_ATTRACT_ENABLED: False,
+        CONF_ATTRACT_IDLE_MINUTES: 10,
+        CONF_ATTRACT_SCREENS: 3,
+        CONF_ATTRACT_SCREEN_SECONDS: 20,
+        CONF_ATTRACT_SPEAK: False,
+        CONF_ATTRACT_ITEMS: [],
     },
     # Default options
     CONF_WEATHER_ENTITY: "weather.home",

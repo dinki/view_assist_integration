@@ -184,6 +184,32 @@
               "screen_mode": "Kopfzeile und Seitenleiste anzeigen oder ausblenden",
               "cycle_views": "Liste der Einträge, die im Zyklusmodus angezeigt werden"
             }
+          },
+          "attract_settings": {
+            "name": "Attraktionsmodus",
+            "description": "Zeigt zufällige Bildschirme, solange ein Satellit nicht benutzt wird, wie ein Arcade-Spiel. Nur für Satelliten mit Display",
+            "data": {
+              "enabled": "Attraktionsmodus verwenden",
+              "idle_minutes": "Leerlaufzeit",
+              "screens": "Bildschirme pro Runde",
+              "screen_seconds": "Zeit pro Bildschirm",
+              "start_time": "Aktiv ab",
+              "end_time": "Aktiv bis",
+              "speak": "Antworten sprechen",
+              "include_master": "Liste der Master-Konfiguration einbeziehen",
+              "items": "Was gezeigt wird"
+            },
+            "data_description": {
+              "enabled": "Pausiert bei Musik, Anrufen, laufenden Timern, Halten, Nicht stören und Nachtmodus",
+              "idle_minutes": "Minuten auf dem Startbildschirm ohne Berührung oder Sprachbefehl, bevor eine Runde beginnt, und zwischen den Runden",
+              "screens": "Wie viele Bildschirme vor der Rückkehr zum Startbildschirm gezeigt werden. Jeder höchstens einmal pro Runde",
+              "screen_seconds": "Sekunden, die jeder Bildschirm gezeigt wird",
+              "start_time": "Leer lassen, um um Mitternacht zu beginnen",
+              "end_time": "Leer lassen, um bis Mitternacht weiterzumachen. Darf vor dem Beginn liegen, um über Nacht zu laufen",
+              "speak": "Betrifft nur gesprochene Antworten. Ein Befehl, der Musik oder einen Ton abspielt, tut das trotzdem",
+              "include_master": "Zeigt die Liste der Master-Konfiguration zusätzlich zu den Einträgen hier. Wenn aus, ersetzen die Einträge hier sie",
+              "items": "Wird zufällig ausgewählt. Befehle werden wirklich ausgeführt, \"Schalte das Licht aus\" schaltet es also aus. Nicht erkannte Sätze werden übersprungen und nie an einen KI-Agenten gesendet"
+            }
           }
         }
       },
@@ -303,6 +329,64 @@
         "hide_header": "Kopfzeile ausblenden",
         "hide_sidebar": "Seitenmenü ausblenden",
         "no_hide": "Elemente nicht ausblenden"
+      }
+    },
+    "settings_panel": {
+      "options": {
+        "master": "Hauptkonfiguration",
+        "device": "Gerät",
+        "views": "Ansichten",
+        "background": "Hintergrund",
+        "display": "Anzeige",
+        "menu": "Menü",
+        "tap_actions": "Tippaktionen",
+        "attract": "Attraktionsmodus",
+        "defaults": "Standardwerte",
+        "integration": "Integration",
+        "developer": "Entwickler",
+        "set_here": "Hier festgelegt",
+        "from_master": "Vom Master",
+        "changed": "Geändert",
+        "default": "Standard",
+        "use_master": "Wert vom Master verwenden",
+        "use_default": "Auf Standard zurücksetzen",
+        "secret_saved": "Gespeichert. Zum Ersetzen eingeben",
+        "save": "Speichern",
+        "discard": "Verwerfen",
+        "no_changes": "Keine ungespeicherten Änderungen",
+        "unsaved": "Ungespeicherte Änderungen",
+        "saving": "Wird gespeichert…",
+        "saved": "Gespeichert",
+        "invalid": "Diese Einstellung prüfen",
+        "save_failed": "Speichern fehlgeschlagen",
+        "load_failed": "Einstellungen konnten nicht geladen werden",
+        "retry": "Erneut versuchen",
+        "add_satellite": "Satellit hinzufügen",
+        "loading": "Wird geladen…",
+        "screenshot": "Bildschirmfoto",
+        "refresh": "Aktualisieren",
+        "taking_screenshot": "Bildschirmfoto wird aufgenommen…",
+        "screenshot_failed": "Bildschirmfoto konnte nicht aufgenommen werden",
+        "no_screenshot": "Kein Bildschirmfoto verfügbar. Dafür muss die Integration Android Debug Bridge mit diesem Display verbunden sein.",
+        "test_items": "Jetzt ausprobieren, auch ohne Speichern",
+        "test_on": "Testen auf",
+        "test_item": "{item} testen",
+        "test_running": "{item} läuft auf {satellite}…",
+        "test_worked": "{item} wurde auf {satellite} ausgeführt",
+        "test_failed": "{item} hat auf {satellite} nicht funktioniert. Es wurde nicht erkannt oder ist fehlgeschlagen. Details stehen im Home Assistant-Protokoll",
+        "test_not_connected": "{satellite} ist nicht verbunden"
+      }
+    },
+    "attract_items_selector": {
+      "fields": {
+        "name": {
+          "name": "Satz oder Name",
+          "description": "Was du sagen würdest, zum Beispiel zeige die vordere Kamera. Mit einer Aktion unten ist dies nur ihr Name"
+        },
+        "action": {
+          "name": "Home Assistant-Aktion",
+          "description": "Optional. Wird statt des Satzes ausgeführt. Die Variable device_entity_id steht für diesen Satelliten"
+        }
       }
     }
   },

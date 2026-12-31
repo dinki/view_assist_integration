@@ -7,13 +7,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import slugify
 
 from .const import (
+    CONF_ATTRACT_ITEMS,
+    CONF_ATTRACT_SETTINGS,
     CONF_BACKGROUND_SETTINGS,
     CONF_DISPLAY_SETTINGS,
+    CONF_INTENT_VARIABLES,
     CONF_MENU,
     CONF_TAP_ACTIONS,
     CONF_VIEW_PARAMETERS,
     DEFAULT_VALUES,
     DOMAIN,
+    PREDEFINED_INTENT_VARIABLES,
     PREDEFINED_VIEW_PARAMETERS,
 )
 from .helpers import ensure_list, get_key, get_master_config_entry
@@ -28,10 +32,10 @@ TIMEOUT = 120
 _LOGGER = logging.getLogger(__name__)
 
 
-def _merge_menus(
+def _merge_items(
     master_items: list[dict] | None, device_items: list[dict] | None
 ) -> list[dict]:
-    """Return the master menu items followed by any device items not already present."""
+    """Return the master items followed by any device items not already present."""
     merged = list(master_items or [])
     merged.extend(item for item in device_items or [] if item not in merged)
     return merged
@@ -53,6 +57,15 @@ def _build_view_parameters(
     if device_parameters and not include_master:
         master = {key: master[key] for key in predefined}
     return master | _view_parameters_to_dict(device_parameters)
+
+
+def _build_intent_variables(*sources: dict[str, list[dict]]) -> dict[str, dict]:
+    """Return the variables of each intent. A later source replaces an earlier one."""
+    variables: dict[str, dict] = {}
+    for source in sources:
+        for key, parameters in source.items():
+            variables.setdefault(key, {}).update(_view_parameters_to_dict(parameters))
+    return variables
 
 
 def set_runtime_data_for_config(  # noqa: C901
@@ -92,6 +105,7 @@ def set_runtime_data_for_config(  # noqa: C901
                         CONF_BACKGROUND_SETTINGS,
                         CONF_DISPLAY_SETTINGS,
                         CONF_TAP_ACTIONS,
+                        CONF_ATTRACT_SETTINGS,
                     ):
                         values = {}
                         for sub_attr in getattr(r.dashboard, attr).__dict__:
@@ -160,6 +174,7 @@ def set_runtime_data_for_config(  # noqa: C901
                     CONF_BACKGROUND_SETTINGS,
                     CONF_DISPLAY_SETTINGS,
                     CONF_TAP_ACTIONS,
+                    CONF_ATTRACT_SETTINGS,
                 ):
                     values = {}
                     for sub_attr in getattr(r.dashboard, attr).__dict__:
@@ -178,9 +193,17 @@ def set_runtime_data_for_config(  # noqa: C901
                 )
 
     if not is_master and r.dashboard.menu_include_master:
-        r.dashboard.menu = _merge_menus(
+        r.dashboard.menu = _merge_items(
             master_config_options.get(CONF_MENU),
             config_entry.options.get(CONF_MENU),
+        )
+
+    if not is_master and r.dashboard.attract_settings.include_master:
+        r.dashboard.attract_settings.items = _merge_items(
+            master_config_options.get(CONF_ATTRACT_SETTINGS, {}).get(
+                CONF_ATTRACT_ITEMS
+            ),
+            config_entry.options[CONF_ATTRACT_SETTINGS].get(CONF_ATTRACT_ITEMS),
         )
 
     # Options hold a list of names and values, as the selector needs
@@ -188,6 +211,12 @@ def set_runtime_data_for_config(  # noqa: C901
         master_config_options.get(CONF_VIEW_PARAMETERS, []),
         [] if is_master else config_entry.options.get(CONF_VIEW_PARAMETERS, []),
         r.dashboard.view_parameters_include_master,
+    )
+
+    r.intent_variables = _build_intent_variables(
+        PREDEFINED_INTENT_VARIABLES,
+        master_config_options.get(CONF_INTENT_VARIABLES, {}),
+        {} if is_master else config_entry.options.get(CONF_INTENT_VARIABLES, {}),
     )
 
     # Default options - doesn't yet handle sections

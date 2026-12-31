@@ -4,6 +4,10 @@ lists:
     values:
       - in: normal
         out: normal
+      - in: music
+        out: music
+      - in: hold
+        out: hold
       - in: cycle
         out: cycle
       - in: camera
@@ -12,12 +16,19 @@ intents:
   ViewAssistSetMode:
     data:
       - sentences:
-          - "set mode [to] {mode}"
-          - "turn on {mode} mode"
-          - "set [to] {mode} mode"
+          - "(set|change|switch) [the] mode to {mode}"
+          - "set mode {mode}"
+          - "(set [to]|enable|change to|switch to|turn on) {mode} mode"
 responses:
   intents:
     ViewAssistSetMode:
       default: >
         {% set mode = slots.mode if slots.mode is defined else none %}
-        "Setting mode to {{mode}}"
+
+        Mode set to {{mode}}.
+
+# Shown in the View Assist settings
+text:
+  set_mode:
+    name: "Mode"
+    example: "set the mode to music"

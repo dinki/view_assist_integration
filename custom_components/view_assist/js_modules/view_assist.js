@@ -1,11 +1,16 @@
+import { mirror, reportMirror } from "./mirror.js?v=1.0.32-rc22";
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc20"
+const version = "1.0.32-rc22"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
 const INITIAL_LOAD_FADE_MS = 400;
+
+const SETTINGS_PATH = "/view-assist-settings";
+// Also set by the developer button in the settings panel
+const DEVELOPER_KEY = "view_assist_developer";
 
 function show_initial_loading_screen() {
   // Hide the unstyled/unhidden page immediately (no transition) and cover it
@@ -433,7 +438,7 @@ class ViewAssist {
 
   async hide_sections() {
     // Hide header and sidebar
-    if (!this.variables.config?.is_mimic) {
+    if (mirror || !this.variables.config?.is_mimic) {
       await this.hide_header(this.variables.config?.hide_header);
       await this.hide_sidebar(this.variables.config?.hide_sidebar);
     }
@@ -478,6 +483,8 @@ class ViewAssist {
       ).then((el) => {
         enabled ? el.style.setProperty("display", "none") : el.style.removeProperty("display")
       });
+      // Cards that fill the screen have already measured it with the header
+      if (mirror) window.dispatchEvent(new Event("resize"));
     } catch (e) {
       clearTimeout(this.hide_header_timeout);
       this.hide_header_timeout = setTimeout(() => {
@@ -542,6 +549,40 @@ class ViewAssist {
     return missingModules
   }
 
+  async load_notice_texts() {
+    if (this.notice_text) return;
+    const localize = await this._hass.loadBackendTranslation("selector", "view_assist");
+    this.notice_text = (key) => localize(`component.view_assist.selector.settings_panel.options.notice_${key}`);
+  }
+
+  create_notice_choice(notice) {
+    // Asks what this browser is for, as a computer should not be registered as a display
+    const create_button = (key, on_click) => {
+      const button = document.createElement("button");
+      button.textContent = this.notice_text(key);
+      button.addEventListener("click", on_click);
+      return button;
+    };
+    const title = document.createElement("p");
+    title.textContent = this.notice_text("title");
+    const choice = document.createElement("p");
+    choice.textContent = this.notice_text("choice");
+
+    const display = create_button("display", () => {
+      this.is_display = true;
+      notice.remove();
+      this.display_browser_id();
+    });
+    // The settings and the dashboard editor are for administrators only
+    if (!this._hass.user?.is_admin) return [title, choice, display];
+    const settings = create_button("settings", () => this.browser_navigate(SETTINGS_PATH));
+    const developer = create_button("developer", () => {
+      localStorage.setItem(DEVELOPER_KEY, "true");
+      notice.remove();
+    });
+    return [title, choice, settings, display, developer];
+  }
+
   async display_browser_id() {
     const elRoot = await selectTree(
       document.body,
@@ -549,7 +590,8 @@ class ViewAssist {
     );
 
     try {
-      if (!this.variables.registered && location.pathname.includes("view-assist")) {
+      if (!this.variables.registered && location.pathname.includes("view-assist") && !localStorage.getItem(DEVELOPER_KEY)) {
+        await this.load_notice_texts();
         let elMain = await selectTree(
           elRoot,
           "$ div hui-view-container hui-view"
@@ -562,13 +604,19 @@ class ViewAssist {
           elMain.append(browserId);
 
           const vadiv = document.createElement("div");
+          const is_display = this.is_display || typeof ViewAssistApp !== "undefined";
 
-          vadiv.innerHTML = '<p class="displayID">Display ID: ' + this.get_browser_id() + '</p>';
-          vadiv.innerHTML += '<p class="message" style="font-size: 4vh">Register this device in View Assist to start using it. You may see a template error until you do</p>';
+          if (is_display) {
+            vadiv.innerHTML = '<p class="displayID">Display ID: ' + this.get_browser_id() + '</p>';
+            vadiv.innerHTML += '<p class="message" style="font-size: 4vh">Register this device in View Assist to start using it. You may see a template error until you do</p>';
+          } else {
+            browserId.className = "choice";
+            vadiv.append(...this.create_notice_choice(browserId));
+          }
           const missingModules = this.missingModules();
           if (missingModules.length > 0) {
-            vadiv.innerHTML += '<p class="missingResources" style="background-color: rgba(126, 3, 3, 0.8);">Missing resources! You must install these before continuing or View Assist will not work.</br>' + missingModules.join(", ") + '</p>';
-          } else {
+            vadiv.insertAdjacentHTML("beforeend", '<p class="missingResources" style="background-color: rgba(126, 3, 3, 0.8);">Missing resources! You must install these before continuing or View Assist will not work.</br>' + missingModules.join(", ") + '</p>');
+          } else if (is_display) {
             vadiv.innerHTML += '<p class="noMissingResources" style="background-color: rgba(3, 126, 3, 0.8);">Base required resources are detected!</p>';
           }
           browserId.shadowRoot.appendChild(vadiv);
@@ -590,6 +638,21 @@ class ViewAssist {
               justify-content: center;
               width: 70%;
               text-align: center;
+            }
+            :host(.choice) { top: 12%; font-size: 4vh; }
+            :host(.choice) p { margin: 2.5vh 0; }
+            button {
+              display: block;
+              width: 100%;
+              margin: 2vh 0;
+              padding: 1.5vh;
+              font: inherit;
+              font-size: 3.5vh;
+              color: inherit;
+              background: rgba(92, 130, 167, 0.4);
+              border: 0.3vh solid #5C82A7;
+              border-radius: 1vh;
+              cursor: pointer;
             }
             `
           );
@@ -641,6 +704,7 @@ class ViewAssist {
           }, 100);
         });
         await this.send_current_path();
+        window.addEventListener("resize", () => this.send_screen_size());
       }
 
       this.register_activity_listener();
@@ -656,6 +720,20 @@ class ViewAssist {
       browser_id: this.variables.browser_id,
       path: window.location.pathname
     });
+  }
+
+  async send_screen_size() {
+    // Lets a mirror have the same layout. Not known to the server until it has restarted after an update
+    try {
+      await this._hass.callWS({
+        type: 'view_assist/set_screen_size',
+        browser_id: this.variables.browser_id,
+        width: Math.round(window.innerWidth),
+        height: Math.round(window.innerHeight)
+      });
+    } catch (e) {
+      console.log("View Assist - Error sending screen size: ", e.message);
+    }
   }
 
   register_activity_listener() {
@@ -721,10 +799,18 @@ class ViewAssist {
 
       // Subscribe to server messages
       const conn = this._hass.connection;
-      conn.subscribeMessage((msg) => this.incoming_message(msg), {
-        type: "view_assist/connect",
-        browser_id: this.variables.browser_id,
-      })
+      if (mirror) {
+        // Subscribed again by the connection-status listener after a lost connection
+        await conn.subscribeMessage((msg) => this.incoming_mirror_message(msg), {
+          type: "view_assist/mirror/connect",
+          entry_id: mirror.entry_id,
+        }, { resubscribe: false });
+      } else {
+        conn.subscribeMessage((msg) => this.incoming_message(msg), {
+          type: "view_assist/connect",
+          browser_id: this.variables.browser_id,
+        })
+      }
 
       // Test connection - this will fail if integration not yet loaded and cause a retry
       const delta = await this._hass.callWS({
@@ -751,6 +837,34 @@ class ViewAssist {
         t.set_time_delta();
       }, 300 * 1000);
     }
+  }
+
+  async incoming_mirror_message({ event, payload }) {
+    // Handle messages about the satellite that this frame mirrors
+    if (event === "navigate") {
+      // The satellite reports its view once it is there, which is when the mirror follows
+      this.mirrored_navigation = payload;
+      return;
+    }
+    if (event === "assist_state_change" || event === "volume_change") {
+      await this.incoming_message({ event, payload });
+      return;
+    }
+
+    const { status, mirror: state } = payload;
+    reportMirror(state);
+    // The satellite is reloading
+    if (!status) return;
+    await this.incoming_message({ event, payload: { ...status, is_mimic: true } });
+    if (event === "registered") this.hide_sections();
+
+    const { path } = state;
+    if (!path || path === this.mirrored_path) return;
+    this.mirrored_path = path;
+    const { path: full_path, variables } = this.mirrored_navigation ?? {};
+    const is_navigated = full_path?.split(/[?#]/)[0] === path;
+    if (is_navigated && variables) this.variables.navigation = variables;
+    this.browser_navigate(is_navigated ? full_path : path);
   }
 
   async incoming_message(msg) {
@@ -788,6 +902,8 @@ class ViewAssist {
         await this.inject_assist_listening_overlay();
 
         if (!payload.is_mimic) {
+          // The server forgets the size when it restarts, so it is sent at each connection
+          this.send_screen_size();
           // On register, go to default page
           this.hide_sections();
           setTimeout(() => this.display_browser_id(), 2000);
@@ -833,14 +949,14 @@ class ViewAssist {
         }
         break;
       case "assist_state_change":
-        if (!is_mimic) {
+        if (mirror || !is_mimic) {
           // Listening hides the volume popup
           volumePopup.setListening(payload["state"] === "listening");
           this.show_assist_listening_overlay(payload["state"], payload["style"])
         }
         break;
       case "volume_change":
-        if (!is_mimic) {
+        if (mirror || !is_mimic) {
           volumePopup.show(payload["volume"]);
         }
         break;
@@ -1069,8 +1185,8 @@ class ViewAssist {
 }
 
 
-// Initialize when core web components are ready, unless embedded in a frame
-if (!in_frame) Promise.all([
+// Initialize when core web components are ready, unless embedded in a frame that is not a mirror
+if (!in_frame || mirror) Promise.all([
   customElements.whenDefined("home-assistant"),
   customElements.whenDefined("hui-view"),
   //customElements.whenDefined("button-card")

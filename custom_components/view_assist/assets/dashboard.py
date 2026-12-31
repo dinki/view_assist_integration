@@ -248,7 +248,7 @@ class DashboardManager(BaseAssetManager):
                     CONF_TITLE: DASHBOARD_NAME,
                     CONF_URL_PATH: self._dashboard_key,
                     CONF_MODE: "storage",
-                    CONF_SHOW_IN_SIDEBAR: True,
+                    CONF_SHOW_IN_SIDEBAR: False,
                     CONF_REQUIRE_ADMIN: False,
                 },
             ):

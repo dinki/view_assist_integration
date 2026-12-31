@@ -184,6 +184,32 @@
               "screen_mode": "Prikaži ili sakrij zaglavlje i bočni meni",
               "cycle_views": "Lista stavki koje će se prikazivati u ciklus režimu"
             }
+          },
+          "attract_settings": {
+            "name": "Režim privlačenja",
+            "description": "Prikazuje nasumične ekrane dok se satelit ne koristi, kao arkadna igra. Samo za satelite sa ekranom",
+            "data": {
+              "enabled": "Koristi režim privlačenja",
+              "idle_minutes": "Vreme mirovanja",
+              "screens": "Ekrana po krugu",
+              "screen_seconds": "Vreme po ekranu",
+              "start_time": "Aktivno od",
+              "end_time": "Aktivno do",
+              "speak": "Izgovaraj odgovore",
+              "include_master": "Uključi listu glavne konfiguracije",
+              "items": "Šta se prikazuje"
+            },
+            "data_description": {
+              "enabled": "Pauzira se tokom muzike, poziva, aktivnih tajmera, zadržavanja, režima ne uznemiravaj i noćnog režima",
+              "idle_minutes": "Minuti na početnom ekranu bez dodira ili glasovne komande pre početka kruga, i između krugova",
+              "screens": "Koliko ekrana se prikazuje pre povratka na početni ekran. Svaki najviše jednom po krugu",
+              "screen_seconds": "Broj sekundi prikaza svakog ekrana",
+              "start_time": "Ostavite prazno za početak u ponoć",
+              "end_time": "Ostavite prazno za rad do ponoći. Može biti pre početka, za rad preko noći",
+              "speak": "Odnosi se samo na izgovorene odgovore. Komanda koja pušta muziku ili zvuk to i dalje radi",
+              "include_master": "Prikazuje listu glavne konfiguracije uz stavke dodate ovde. Kada je isključeno, stavke dodate ovde je zamenjuju",
+              "items": "Bira se nasumično. Komande se zaista izvršavaju, pa \"ugasi svetla\" gasi svetla. Neprepoznate rečenice se preskaču i nikada se ne šalju AI agentu"
+            }
           }
         }
       },
@@ -303,6 +329,64 @@
         "hide_header": "Sakrij zaglavlje",
         "hide_sidebar": "Sakrij bočni meni",
         "no_hide": "Ne sakrivaj elemente"
+      }
+    },
+    "settings_panel": {
+      "options": {
+        "master": "Glavna konfiguracija",
+        "device": "Uređaj",
+        "views": "Prikazi",
+        "background": "Pozadina",
+        "display": "Ekran",
+        "menu": "Meni",
+        "tap_actions": "Akcije dodira",
+        "attract": "Režim privlačenja",
+        "defaults": "Podrazumevano",
+        "integration": "Integracija",
+        "developer": "Programer",
+        "set_here": "Podešeno ovde",
+        "from_master": "Iz glavne",
+        "changed": "Izmenjeno",
+        "default": "Podrazumevano",
+        "use_master": "Koristi vrednost iz glavne konfiguracije",
+        "use_default": "Vrati na podrazumevano",
+        "secret_saved": "Sačuvano. Unesite novo za zamenu",
+        "save": "Sačuvaj",
+        "discard": "Odbaci",
+        "no_changes": "Nema nesačuvanih izmena",
+        "unsaved": "Nesačuvane izmene",
+        "saving": "Čuvanje…",
+        "saved": "Sačuvano",
+        "invalid": "Proverite ovo podešavanje",
+        "save_failed": "Čuvanje nije uspelo",
+        "load_failed": "Učitavanje podešavanja nije uspelo",
+        "retry": "Pokušaj ponovo",
+        "add_satellite": "Dodaj satelit",
+        "loading": "Učitavanje…",
+        "screenshot": "Snimak ekrana",
+        "refresh": "Osveži",
+        "taking_screenshot": "Pravljenje snimka ekrana…",
+        "screenshot_failed": "Snimak ekrana nije uspeo",
+        "no_screenshot": "Snimak ekrana nije dostupan. Potrebno je da integracija Android Debug Bridge bude povezana sa ovim ekranom.",
+        "test_items": "Isprobajte odmah, bez čuvanja",
+        "test_on": "Testiraj na",
+        "test_item": "Testiraj {item}",
+        "test_running": "{item} se izvršava na {satellite}…",
+        "test_worked": "{item} je izvršeno na {satellite}",
+        "test_failed": "{item} nije uspelo na {satellite}. Nije prepoznato ili nije uspelo. Detalji su u Home Assistant dnevniku",
+        "test_not_connected": "{satellite} nije povezan"
+      }
+    },
+    "attract_items_selector": {
+      "fields": {
+        "name": {
+          "name": "Rečenica ili naziv",
+          "description": "Šta biste rekli, na primer prikaži prednju kameru. Ako dodate akciju ispod, ovo je samo njen naziv"
+        },
+        "action": {
+          "name": "Home Assistant akcija",
+          "description": "Opciono. Izvršava se umesto rečenice. Promenljiva device_entity_id označava ovaj satelit"
+        }
       }
     }
   },

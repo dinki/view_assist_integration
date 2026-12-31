@@ -755,10 +755,12 @@ class TimerHandler:
         satellite: AssistSatelliteEntity | None,
         pipeline: Pipeline | None,
         conversation_id: str | None = None,
+        local_only: bool = False,
     ) -> IntentResponse | None:
         """Handle a command with sentence triggers and local intents, like the pipeline.
 
-        Returns None if neither matched, leaving it to the agent.
+        Returns None if neither matched, leaving it to the agent. With local_only there
+        is no agent to leave it to, so all local intents are tried.
         """
         from homeassistant.components import conversation  # noqa: PLC0415
         from homeassistant.components.media_player import INTENT_MEDIA_SEARCH_AND_PLAY  # noqa: PLC0415
@@ -789,7 +791,7 @@ class TimerHandler:
                 response.async_set_speech(trigger_text)
                 return response
 
-            if not (pipeline and pipeline.prefer_local_intents):
+            if not local_only and not (pipeline and pipeline.prefer_local_intents):
                 return None
 
             def local_fallback_filter(result: RecognizeResult) -> bool:
@@ -799,9 +801,13 @@ class TimerHandler:
                 )
 
             intent_filter = None
-            if (agent_state := self.hass.states.get(agent_id or "")) and (
-                agent_state.attributes.get("supported_features", 0)
-                & conversation.ConversationEntityFeature.CONTROL
+            if (
+                not local_only
+                and (agent_state := self.hass.states.get(agent_id or ""))
+                and (
+                    agent_state.attributes.get("supported_features", 0)
+                    & conversation.ConversationEntityFeature.CONTROL
+                )
             ):
                 # Leave sentences that interfere with an LLM that can control HA to it
                 intent_filter = local_fallback_filter
@@ -920,10 +926,7 @@ class TimerHandler:
             if entry is None or entry.domain != DOMAIN:
                 raise ServiceValidationError(f"{entity_id} is not a View Assist entity")
 
-            mic_entity = er.async_get(self.hass).async_get(
-                entry.data.get("mic_device", "")
-            )
-            device_id = mic_entity.device_id if mic_entity else None
+            device_id = self._get_mic_device_id(entry)
             if satellite := self._get_satellite(device_id):
                 targets.append((entity_id, entry, device_id, satellite))
             elif skip_missing:
@@ -941,6 +944,52 @@ class TimerHandler:
                 f"VA simulate voice command {entity_id}",
             )
 
+    def _get_mic_device_id(self, entry: VAConfigEntry) -> str | None:
+        """Return the device id of the satellite of a config entry."""
+        mic_entity = er.async_get(self.hass).async_get(entry.data.get("mic_device", ""))
+        return mic_entity.device_id if mic_entity else None
+
+    async def async_run_command(
+        self, entry: VAConfigEntry, command: str
+    ) -> IntentResponse | None:
+        """Run a command as if it was said to a satellite and return its response.
+
+        The response is returned before the satellite has finished speaking it.
+        """
+        device_id = self._get_mic_device_id(entry)
+        if (satellite := self._get_satellite(device_id)) is None:
+            raise ServiceValidationError(f"No voice satellite found for {entry.title}")
+
+        response = self.hass.loop.create_future()
+        task = self.hass.async_create_background_task(
+            self._run_voice_command(
+                entry,
+                device_id,
+                satellite,
+                command,
+                silent=False,
+                on_response=response.set_result,
+            ),
+            f"VA command {entry.entry_id}",
+        )
+        await asyncio.wait([response, task], return_when=asyncio.FIRST_COMPLETED)
+        return response.result() if response.done() else None
+
+    async def async_run_local_command(
+        self, entry: VAConfigEntry, command: str, silent: bool = True
+    ) -> bool:
+        """Run a command on a satellite without passing it on to an AI agent.
+
+        Returns if the command was recognised and worked.
+        """
+        device_id = self._get_mic_device_id(entry)
+        if (satellite := self._get_satellite(device_id)) is None:
+            _LOGGER.warning("No voice satellite found for %s", entry.title)
+            return False
+        return await self._run_voice_command(
+            entry, device_id, satellite, command, silent, local_only=True
+        )
+
     async def _run_voice_command(
         self,
         entry: VAConfigEntry,
@@ -948,8 +997,13 @@ class TimerHandler:
         satellite: AssistSatelliteEntity,
         command: str,
         silent: bool,
-    ) -> None:
-        """Run a command on a satellite and, unless silent, play the response."""
+        local_only: bool = False,
+        on_response: Callable[[IntentResponse], None] | None = None,
+    ) -> bool:
+        """Run a command on a satellite and, unless silent, play the response.
+
+        Returns if the command worked.
+        """
         from homeassistant.components.assist_satellite.entity import (  # noqa: PLC0415
             AssistSatelliteState,
         )
@@ -987,16 +1041,35 @@ class TimerHandler:
                     ) as session,
                     async_get_chat_log(self.hass, session),
                 ):
-                    response, handled_locally = await self._async_process_command(
-                        command,
-                        pipeline.conversation_engine if pipeline else None,
-                        device_id,
-                        language,
-                        satellite,
-                        pipeline,
-                        agent_satellite_id=satellite.entity_id,
-                        conversation_id=session.conversation_id,
-                    )
+                    agent_id = pipeline.conversation_engine if pipeline else None
+                    if local_only:
+                        handled_locally = True
+                        response = await self._async_handle_locally(
+                            command,
+                            agent_id,
+                            device_id,
+                            language,
+                            satellite,
+                            pipeline,
+                            session.conversation_id,
+                            local_only=True,
+                        )
+                    else:
+                        response, handled_locally = await self._async_process_command(
+                            command,
+                            agent_id,
+                            device_id,
+                            language,
+                            satellite,
+                            pipeline,
+                            agent_satellite_id=satellite.entity_id,
+                            conversation_id=session.conversation_id,
+                        )
+            if response is None:
+                _LOGGER.warning("Command %s was not recognised", command)
+                return False
+            if on_response:
+                on_response(response)
             if response.response_type == IntentResponseType.ERROR:
                 speech = response.speech.get("plain", {}).get("speech", "")
                 _LOGGER.warning("Command %s failed: %s", command, speech)
@@ -1004,8 +1077,10 @@ class TimerHandler:
                 await self._async_play_response(
                     response, handled_locally, satellite, pipeline
                 )
+            return response.response_type != IntentResponseType.ERROR
         except Exception:
             _LOGGER.exception("Command %s failed", command)
+            return False
         finally:
             if monitor:
                 monitor.register_assist_status(

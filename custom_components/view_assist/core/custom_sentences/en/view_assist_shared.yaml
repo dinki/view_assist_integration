@@ -1,0 +1,28 @@
+# Words that several sentence files use, and the words for alarms. This file has no intents
+# of its own, so it is always linked, also when some of the intents are turned off
+language: "en"
+expansion_rules:
+  show: "(show|display)"
+  show_me: "<show> [me]"
+intents: {}
+
+responses:
+  intents:
+    # Not an intent. These are the words for an alarm that rings on a satellite
+    ViewAssistAlarm:
+      # Sentences that stop the alarm, with commas between them. They only work while it rings
+      alarm_stop_sentences: >
+        stop [it|that], [please] (stop|cancel|end|dismiss|silence) [the|my] (alarm|timer)[s],
+        turn off [the|my] (alarm|timer)[s], turn [the|my] (alarm|timer)[s] off,
+        dismiss, silence, be quiet, okay stop
+      alarm_stopped: "Okay."
+      # Spoken on another satellite, where no alarm rings and nothing else can be stopped
+      alarm_none: "No alarm is ringing here."
+      # Shown when a timer of Home Assistant has finished
+      alarm_title: "Timer"
+      alarm_message: >
+        {% if slots.name %}
+          Your {{ slots.name }} timer has finished
+        {% else %}
+          Your timer has finished
+        {% endif %}

@@ -17,6 +17,7 @@ from homeassistant.core import (
     SupportsResponse,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.intent import IntentResponse
 from homeassistant.util import dt as dt_util, ulid as ulid_util
 
 from ...const import (  # noqa: TID252
@@ -120,6 +121,14 @@ class TimerManager:
     def simulate_voice_command(self, *args, **kwargs) -> None:
         """Start a command as if it was said to one or more satellites."""
         self._handler.simulate_voice_command(*args, **kwargs)
+
+    async def async_run_command(self, *args, **kwargs) -> IntentResponse | None:
+        """Run a command as if it was said to a satellite and return its response."""
+        return await self._handler.async_run_command(*args, **kwargs)
+
+    async def async_run_local_command(self, *args, **kwargs) -> bool:
+        """Run a command on a satellite without passing it on to an AI agent."""
+        return await self._handler.async_run_local_command(*args, **kwargs)
 
     async def cancel_timer(self, *args, **kwargs):
         """Cancel an existing timer."""

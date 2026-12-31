@@ -11,9 +11,16 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 
-from ..const import DEVICES, DOMAIN, INTENT_TO_VIEW_MAPPING  # noqa: TID252
+from ..const import (  # noqa: TID252
+    CONF_DISABLED_INTENTS,
+    CONF_TIMERS,
+    DEVICES,
+    DOMAIN,
+    INTENT_TO_VIEW_MAPPING,
+)
 from ..helpers import (  # noqa: TID252
     get_device_id_from_entity_id,
+    get_master_config_entry,
     get_sensor_entity_from_instance,
 )
 from ..typed import VAConfigEntry, VAEvent, VAEventType  # noqa: TID252
@@ -185,6 +192,7 @@ class DeviceIntentsHandler(DeviceModule):
         intent_type = intent_obj.intent_type
         view_data = dict(view_data or {})
         view_intent = view_data.pop("navigate_as", intent_type)
+        plugin_view = view_data.pop("navigate_to", None)
         self.keep_message = view_data.pop("keep_message", False)
 
         # --------------------------------------------------------------------------------
@@ -231,7 +239,11 @@ class DeviceIntentsHandler(DeviceModule):
 
         # Do intent navigation based on the intent type if not an error
         if response is not None and not response.error_code:
-            self.navigate_for_intent(view_intent)
+            if plugin_view:
+                nm = NavigationManager.get(self._hass, self._config)
+                nm.navigate_to_view(plugin_view)
+            else:
+                self.navigate_for_intent(view_intent)
 
     def navigate_for_intent(self, intent_type: str) -> None:
         """Navigate to the appropriate view for the given intent type."""
@@ -247,6 +259,10 @@ class DeviceIntentsHandler(DeviceModule):
             return
 
         view = view_matches[0]
+        if view == CONF_TIMERS and self._are_timers_disabled():
+            _LOGGER.debug("Timers are turned off, not opening their view")
+            return
+
         dashboard = self._config.runtime_data.dashboard.dashboard
 
         if hasattr(self._config.runtime_data.dashboard, view):
@@ -262,6 +278,16 @@ class DeviceIntentsHandler(DeviceModule):
 
         nm = NavigationManager.get(self._hass, self._config)
         nm.browser_navigate(path=path)
+
+    def _are_timers_disabled(self) -> bool:
+        """Return if Home Assistant handles the timers instead of View Assist.
+
+        The timer view only knows the timers of View Assist, so it would be empty.
+        """
+        master = get_master_config_entry(self._hass)
+        return master is not None and "timer" in master.options.get(
+            CONF_DISABLED_INTENTS, []
+        )
 
     def build_entity_cards(
         self, targets: list[intent.IntentResponseTarget]
