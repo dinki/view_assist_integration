@@ -86,7 +86,7 @@ LOOK = {
     vol.Optional("cameras", default=list): cv.entities_domain("camera"),
     # The name of an icon of the page Status and Launch Icons
     vol.Optional("status_icon", default=""): _TEXT,
-    vol.Optional("wake_screen", default=True): cv.boolean,
+    vol.Optional("wake_screen", default=False): cv.boolean,
     vol.Optional("urgent", default=False): cv.boolean,
 }
 ALERT_SCHEMA = vol.Schema(

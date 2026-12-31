@@ -170,7 +170,7 @@ ENTRY_SCHEMA = vol.All(
                 vol.Optional("icon", default=""): _ICON,
                 vol.Optional("timeout", default=20): _TIMEOUT,
                 vol.Optional("keep_icon", default=False): bool,
-                vol.Optional("wake_screen", default=True): bool,
+                vol.Optional("wake_screen", default=False): bool,
                 vol.Optional("urgent", default=False): bool,
                 vol.Required("triggers"): _TRIGGERS,
                 vol.Optional("stop", default=None): vol.Any(

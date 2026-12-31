@@ -4169,6 +4169,14 @@ const ALERT_CATEGORIES = ["security", "house", "people", "weather", "other"];
 const ALERT_FILE_SIZE = 64 * 1024;
 const ALERT_WAITS = [0, 60, 300, 600, 1800, 3600];
 const createAlertTrigger = () => ({ entity_id: "", from: "", to: "", for: 0 });
+const createAlertStop = () => ({
+  triggers: [createAlertTrigger()], show: false, remove_icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20,
+});
+// What is in the code of an alert. The satellites are different in each home
+const createAlertCode = () => ({
+  name: "", triggers: [createAlertTrigger()], kind: "message", status_icon: "",
+  header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, wake_screen: false, urgent: false, stop: null,
+});
 
 // The alerts that show something when something happens at home. A list, and the page
 // that edits one. An unsaved draft is kept while another page of the panel is shown
@@ -4178,7 +4186,7 @@ class AlertsPage {
   }
 
   get isDirty() {
-    return Boolean(this._draft) && !same(this._draft, this._saved);
+    return Boolean(this._draft) && (Boolean(this._codeError) || !same(this._draft, this._saved));
   }
 
   _text(key, values) {
@@ -4209,12 +4217,17 @@ class AlertsPage {
       return;
     }
     if (!this._draft || this._setup || this._share) return;
+    if (this._isCode) {
+      this._changed();
+      return;
+    }
     this._showStart();
     this._showStop();
   }
 
   forget() {
-    this._draft = this._saved = this._setup = this._share = undefined;
+    this._draft = this._saved = this._setup = this._share = this._codeError = undefined;
+    this._isCode = false;
   }
 
   leave() {
@@ -4859,10 +4872,7 @@ class AlertsPage {
   }
 
   _open(alert) {
-    this._saved = alert ?? {
-      name: "", enabled: true, satellites: [], triggers: [createAlertTrigger()], kind: "message", status_icon: "",
-      header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, wake_screen: true, urgent: false, stop: null,
-    };
+    this._saved = alert ?? { ...createAlertCode(), enabled: true, satellites: [] };
     this._draft = structuredClone(this._saved);
     this._stop = this._draft.stop;
     this._showEditor();
@@ -4882,9 +4892,16 @@ class AlertsPage {
     const title = create("div", "title");
     this._testButton = create("button", "outlined", this._text("alert_test"));
     this._testButton.addEventListener("click", () => this._test());
+    const toggle = create("button", "outlined", this._text(this._isCode ? "icon_show_form" : "icon_show_code"));
+    toggle.addEventListener("click", () => {
+      if (this._codeError) return;
+      this._isCode = !this._isCode;
+      this._showEditor();
+    });
     title.append(
       createIconButton("mdi:arrow-left", this._text("alert_back"), () => this.leave()),
       create("h2", "", this._saved.name || this._text("alert_new")),
+      toggle,
       this._testButton,
     );
     const name = this._createInput("alert_name", draft, "name", "alert_name_hint");
@@ -4897,9 +4914,9 @@ class AlertsPage {
     this._stopBox = create("section", "editor");
     this._preview = create("section", "editor");
     const about = create("section", "editor");
-    about.append(name, create("div", "label", this._text("alert_satellites")), chips);
+    about.append(...(this._isCode ? [] : [name]), create("div", "label", this._text("alert_satellites")), chips);
     const space = create("div", "alert-setup");
-    space.append(this._preview, about, this._start, this._stopBox);
+    space.append(this._preview, about, ...(this._isCode ? [this._createCode()] : [this._start, this._stopBox]));
     this._question = create("div");
 
     this._status = create("span", "status");
@@ -4924,10 +4941,94 @@ class AlertsPage {
     footer.append(this._saveButton);
 
     this._page.replaceChildren(title, space, this._question, footer);
-    this._showStart();
-    this._showStop();
+    if (!this._isCode) {
+      this._showStart();
+      this._showStop();
+    }
     this._showPreview();
     this._updateStatus();
+  }
+
+  // The alert as text, to share it. Settings that were not changed are left out
+  _createCode() {
+    // The text is made again from the draft, so a mistake in it is gone
+    this._codeError = undefined;
+    const shorten = (values, base, always) =>
+      Object.fromEntries(Object.keys(base).filter((key) => always.includes(key) || !same(values[key], base[key])).map((key) => [key, values[key]]));
+    const shortenTriggers = (triggers) => triggers.map((trigger) => shorten(trigger, createAlertTrigger(), ["entity_id"]));
+    const code = shorten(this._draft, createAlertCode(), ["name", "triggers", "kind"]);
+    code.triggers = shortenTriggers(code.triggers);
+    if (code.stop) {
+      code.stop = shorten(code.stop, createAlertStop(), ["triggers"]);
+      code.stop.triggers = shortenTriggers(code.stop.triggers);
+    }
+    const box = create("section", "editor");
+    box.append(create("div", "hint", this._text("alert_code_hint")), this._createYaml(code, "alert_wrong_code", (value) => this._readCode(value)));
+    return box;
+  }
+
+  // Takes over the settings in the code, or returns what is wrong with it
+  _readCode(code) {
+    try {
+      // The draft is changed in place, because the buttons of the page use it
+      Object.assign(this._draft, this._readSettings(code, createAlertCode()));
+    } catch (err) {
+      return err.message;
+    }
+    this._stop = this._draft.stop;
+    return undefined;
+  }
+
+  // Returns the settings with what is missing filled in. The error is shown to the user
+  _readSettings(code, base) {
+    if (!code || typeof code !== "object" || Array.isArray(code)) throw new Error(this._text("alert_wrong_code"));
+    for (const [name, entered] of Object.entries(code)) {
+      if (!Object.hasOwn(base, name)) throw new Error(this._text("icon_unknown_setting", { name }));
+      if (entered === null) continue;
+      const type = typeof base[name];
+      // A state such as 5 or true is text here
+      const value = type === "string" && ["number", "boolean"].includes(typeof entered) ? String(entered) : entered;
+      let isRight = typeof value === type;
+      if (name === "kind") isRight = ALERT_KINDS.includes(value);
+      else if (name === "cameras") isRight = Array.isArray(value) && value.every((id) => /^camera\.\w+$/.test(id));
+      else if (name === "triggers") isRight = Array.isArray(value) && value.length > 0;
+      else if (type === "number") isRight = Number.isInteger(value) && value >= 0;
+      if (!isRight) throw new Error(this._text("icon_wrong_setting", { name }));
+      if (name === "triggers") base[name] = value.map((trigger) => this._readSettings(trigger, createAlertTrigger()));
+      else base[name] = name === "stop" ? this._readSettings(value, createAlertStop()) : value;
+    }
+    return base;
+  }
+
+  // The YAML editor of Home Assistant. read takes over the value, or returns what is wrong with it
+  _createYaml(value, wrong, read) {
+    return this._createLoaded("ha-yaml-editor", { object: {} }, (editor) => {
+      editor.defaultValue = value;
+      editor.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        const { value: entered, isValid } = event.detail;
+        this._codeError = isValid ? read(entered) : this._text(wrong);
+        this._changed();
+      });
+    });
+  }
+
+  // An element of Home Assistant that is only loaded with the selector that uses it
+  _createLoaded(tag, selector, setUp) {
+    const box = create("div");
+    const loader = create("ha-selector");
+    loader.hidden = true;
+    loader.hass = this._panel._hass;
+    loader.selector = selector;
+    box.append(loader);
+    customElements.whenDefined(tag).then(() => {
+      const element = create(tag);
+      element.hass = this._panel._hass;
+      setUp(element);
+      this._panel._selectors.push(element);
+      box.replaceChildren(element);
+    });
+    return box;
   }
 
   _showChips(chips) {
@@ -5153,7 +5254,7 @@ class AlertsPage {
     const title = create("div", "line");
     title.append(create("h3", "grow", this._text("alert_stop")), createSwitch(this._text("alert_stop_use"), Boolean(draft.stop), (isOn) => {
       // What was filled in comes back when it is turned on again
-      this._stop ??= { triggers: [createAlertTrigger()], show: false, remove_icon: draft.status_icon, header: "", line1: "", line2: "", speech: "", timeout: 20 };
+      this._stop ??= { ...createAlertStop(), remove_icon: draft.status_icon };
       draft.stop = isOn ? this._stop : null;
       show();
       this._stopBox.querySelector("button.switch").focus();
@@ -5188,7 +5289,8 @@ class AlertsPage {
       this._createToggle("alert_urgent", "alert_urgent_hint", draft.urgent, (value) => (draft.urgent = value)),
     );
     const about = create("div", "alert-about");
-    about.append(this._screen, toggles);
+    // In the code they are settings as any other
+    about.append(this._screen, ...(this._isCode ? [] : [toggles]));
     this._preview.replaceChildren(create("h3", "", this._text("alert_preview")), about);
   }
 
@@ -5199,11 +5301,11 @@ class AlertsPage {
     this._updateStatus();
   }
 
-  _updateStatus(text, failed = false) {
+  _updateStatus(text = this._codeError, failed = Boolean(this._codeError)) {
     this._status.textContent = text ?? this._text(this.isDirty ? "unsaved" : "no_changes");
     this._status.classList.toggle("failed", failed);
-    this._saveButton.disabled = (!this.isDirty && !this._setup) || Boolean(this._isSending);
-    this._testButton.disabled = Boolean(this._isSending);
+    this._saveButton.disabled = (!this.isDirty && !this._setup) || Boolean(this._codeError) || Boolean(this._isSending);
+    this._testButton.disabled = Boolean(this._codeError) || Boolean(this._isSending);
     // These are made from what is saved
     [this._convertButton, this._shareButton].filter(Boolean).forEach((button) => (button.disabled = this.isDirty || Boolean(this._isSending)));
   }
@@ -5329,15 +5431,9 @@ class StatusIconsPage extends AlertsPage {
     return this._panel._call({ type: `${DOMAIN}/status_icons/${command}`, ...data });
   }
 
-  get isDirty() {
-    return super.isDirty || Boolean(this._codeError);
-  }
-
   forget() {
     super.forget();
-    this._isCode = false;
     this._isActionYaml = false;
-    this._codeError = undefined;
   }
 
   leave() {
@@ -5525,37 +5621,6 @@ class StatusIconsPage extends AlertsPage {
     );
     const box = this._createYaml(code, "icon_wrong_code", (value) => this._readCode(value));
     return [create("div", "hint", this._text("icon_code_hint")), box];
-  }
-
-  // The YAML editor of Home Assistant. read takes over the value, or returns what is wrong with it
-  _createYaml(value, wrong, read) {
-    return this._createLoaded("ha-yaml-editor", { object: {} }, (editor) => {
-      editor.defaultValue = value;
-      editor.addEventListener("value-changed", (event) => {
-        event.stopPropagation();
-        const { value: entered, isValid } = event.detail;
-        this._codeError = isValid ? read(entered) : this._text(wrong);
-        this._changed();
-      });
-    });
-  }
-
-  // An element of Home Assistant that is only loaded with the selector that uses it
-  _createLoaded(tag, selector, setUp) {
-    const box = create("div");
-    const loader = create("ha-selector");
-    loader.hidden = true;
-    loader.hass = this._panel._hass;
-    loader.selector = selector;
-    box.append(loader);
-    customElements.whenDefined(tag).then(() => {
-      const element = create(tag);
-      element.hass = this._panel._hass;
-      setUp(element);
-      this._panel._selectors.push(element);
-      box.replaceChildren(element);
-    });
-    return box;
   }
 
   // Takes over the settings in the code, or returns what is wrong with it
