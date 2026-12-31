@@ -20,6 +20,7 @@ import shutil
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from functools import partial
 from html import escape
 from pathlib import Path
 from typing import Any, override
@@ -46,6 +47,17 @@ from .intent_handlers import (
 )
 from .plugin_data import async_get_data, async_get_entity_data, quiet
 from .plugin_entries import PICK_SCHEMA, pick_entry
+from .plugin_keys import (
+    HEADERS_SCHEMA,
+    SAVED_KEY,
+    check_source,
+    check_source_url,
+    check_value,
+    fill_source,
+    hide_keys,
+    is_key,
+    merge_key,
+)
 from .plugin_pictures import use_downloaded_pictures
 from .plugin_words import (
     PLACEHOLDER,
@@ -53,9 +65,7 @@ from .plugin_words import (
     WORDS_SCHEMA,
     async_get_details,
     build_words,
-    check_url,
     clean_name,
-    fill_url,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -142,7 +152,9 @@ PLUGIN_SCHEMA = vol.Schema(
         # A website, or an entity that an action can update first
         vol.Required("source"): vol.Any(
             {
-                vol.Required("url"): check_url,
+                # A setting can be used in both, such as an API key
+                vol.Required("url"): check_source_url,
+                vol.Optional("headers", default=dict): HEADERS_SCHEMA,
                 vol.Optional("keep_seconds", default=60): cv.positive_int,
             },
             {
@@ -185,7 +197,7 @@ EDITS_SCHEMA = vol.Schema(
         vol.Optional("show_header"): bool,
         vol.Optional("full_screen"): bool,
         vol.Optional("needs_screen"): bool,
-        vol.Optional("url"): check_url,
+        vol.Optional("url"): check_source_url,
         vol.Optional("keep_seconds"): cv.positive_int,
         vol.Optional("entity"): vol.Any("", cv.entity_id),
         vol.Optional("pick"): PICK_SCHEMA,
@@ -241,6 +253,9 @@ class ViewAssistPlugin:
     variables: dict[str, Any] = field(default_factory=dict)
     setting_options: dict[str, Any] = field(default_factory=dict)
     settings: dict[str, Any] = field(default_factory=dict)
+    headers: dict[str, str] = field(default_factory=dict)
+    # The user's API keys, which must not get into the log
+    keys: dict[str, str] = field(default_factory=dict, repr=False)
     sentences: dict[str, dict[str, Any]] = field(default_factory=dict)
     text: dict[str, Any] = field(default_factory=dict)
     entity: str = ""
@@ -299,7 +314,11 @@ class ViewAssistPlugin:
             "show_header": self.show_header,
             "full_screen": self.full_screen,
             "needs_screen": self.needs_screen,
-            "source": {"url": self.url, "keep_seconds": self.keep_seconds}
+            "source": {
+                "url": self.url,
+                **({"headers": self.headers} if self.headers else {}),
+                "keep_seconds": self.keep_seconds,
+            }
             if self.url
             else {
                 "entity": self.entity,
@@ -434,6 +453,8 @@ def load_plugin(
         code: _plain(load_yaml_dict(str(file))) for code, file in sorted(files.items())
     }
     options = config["settings"]
+    if "url" in source:
+        check_source(edits.get("url", source["url"]), source["headers"], options)
     # A plugin with a view of its own has no HTML
     html = template.read_text(encoding="utf-8") if template.exists() else ""
     # The choices do not fit HTML that was changed by hand
@@ -462,9 +483,13 @@ def load_plugin(
         setting_options=options,
         # A setting the author has since removed is ignored
         settings={
-            key: edits["settings"].get(key, option["default"])
+            # A key is kept apart, so there is none yet
+            key: ""
+            if is_key(option)
+            else edits["settings"].get(key, option["default"])
             for key, option in options.items()
         },
+        headers=source.get("headers", {}),
         sentences=sentences,
         text=_get_text(sentences, config["name"], language),
         entity=edits.get("entity", source.get("entity", "")),
@@ -797,10 +822,21 @@ def apply_draft(
         return value
 
     values = {}
+    keys = {}
     for key, option in plugin.setting_options.items():
         value = settings.get(key, option["default"])
+        if is_key(option):
+            value = check(f"settings.{key}", str, value)
+            value = merge_key(value, plugin.keys.get(key, ""))
+            if value:
+                keys[key] = check(
+                    f"settings.{key}", partial(check_value, option), value
+                )
+            values[key] = SAVED_KEY if value else ""
+            continue
         if value != option["default"]:
             value = check(f"settings.{key}", selector(option["selector"]), value)
+            value = check(f"settings.{key}", partial(check_value, option), value)
         values[key] = value
 
     needs_screen = content.get("needs_screen", plugin.needs_screen)
@@ -908,15 +944,19 @@ def apply_draft(
     }
     # An empty address is a mistake, unless something else gives the data
     is_website = bool(source["url"]) or not any(source.values())
+    if is_website:
+        source["url"] = check("url", check_source_url, source["url"])
+        try:
+            check_source(source["url"], plugin.headers, plugin.setting_options)
+        except vol.Invalid as err:
+            raise PluginEditError("url", err.msg) from err
     return replace(
         plugin,
         view=check("view", cv.slug, content.get("view", plugin.view)),
         show_header=content.get("show_header", plugin.show_header),
         full_screen=content.get("full_screen", plugin.full_screen),
         needs_screen=needs_screen,
-        url=check("url", check_url, content.get("url", plugin.url))
-        if is_website
-        else "",
+        url=source["url"] if is_website else "",
         entity=""
         if is_website
         else check(
@@ -938,6 +978,7 @@ def apply_draft(
         ),
         template=check_template("template", content.get("template", plugin.template)),
         settings=values,
+        keys=keys,
         sentences=sentences,
         text=_get_text(sentences, plugin.name, hass.config.language),
         **own,
@@ -977,6 +1018,7 @@ def save_plugin(root: Path, plugin: ViewAssistPlugin, language: str) -> None:
         key: value
         for key, value in plugin.settings.items()
         if value != plugin.setting_options[key]["default"]
+        and not is_key(plugin.setting_options[key])
     }:
         edits["settings"] = settings
     if plugin.word_choices:
@@ -1187,7 +1229,14 @@ async def async_get_plugin_data(
 ) -> Any:
     """Return the data of a plugin, from its website or its entity."""
     if plugin.url:
-        return await async_get_data(hass, fill_url(plugin.url, words), keep_seconds)
+        url, headers = fill_source(plugin, words)
+        try:
+            return await async_get_data(hass, url, keep_seconds, headers)
+        except (ClientError, ValueError) as err:
+            if not plugin.keys:
+                raise
+            # Without the original, as that has the address with the key in it
+            raise ValueError(hide_keys(plugin, str(err))) from None
     if not plugin.entity:
         raise ValueError("No entity is chosen")
     if not plugin.action:

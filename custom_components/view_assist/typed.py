@@ -227,6 +227,7 @@ class DefaultConfig:
     weather_entity: str | None = None
     mode: str | None = None
     view_timeout: int | None = None
+    camera_timeout: int = 0
     do_not_disturb: bool | None = None
     use_announce: bool | None = None
     mic_unmute: bool | None = None

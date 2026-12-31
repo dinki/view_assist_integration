@@ -7,7 +7,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 
@@ -19,9 +19,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import slugify
 
 from ..const import DEVICES, DOMAIN  # noqa: TID252
-from ..helpers import get_config_entry_by_entity_id  # noqa: TID252
+from ..helpers import (  # noqa: TID252
+    get_config_entry_by_entity_id,
+    get_sensor_entity_from_instance,
+)
 from ..typed import VAConfigEntry, VAEvent, VAEventType, VAMenuConfig  # noqa: TID252
 from .base import DeviceModule
+
+if TYPE_CHECKING:
+    from .status import StatusManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,7 +87,7 @@ class MenuManager(DeviceModule):
         self._internal_menu_items: list[str] = []
         self._menu_timeout: int = 10
 
-        # NEW: Explicit tracking of runtime additions
+        # Items added by an action, which are kept over a restart
         self._runtime_status_icons: list[str] = []
         self._runtime_menu_items: list[str] = []
 
@@ -94,40 +100,39 @@ class MenuManager(DeviceModule):
 
         d = self._config.runtime_data.dashboard.display_settings
 
-        # Restore runtime additions from extra_data (if present)
-        restored_runtime_status = self._config.runtime_data.extra_data.get(
-            "runtime_status_icons", []
-        )
-        restored_runtime_menu = self._config.runtime_data.extra_data.get(
-            "runtime_menu_items", []
-        )
+        # Restore the items that were added before a restart
+        status = self._get_status()
 
-        if restored_runtime_status:
-            self._runtime_status_icons = list(restored_runtime_status)
+        if status.added_status_icons:
+            self._runtime_status_icons = list(status.added_status_icons)
             _LOGGER.info(
                 "Restored %d runtime status icons for %s",
                 len(self._runtime_status_icons),
                 self.name,
             )
-            # Clean up
-            self._config.runtime_data.extra_data.pop("runtime_status_icons", None)
 
-        if restored_runtime_menu:
-            self._runtime_menu_items = list(restored_runtime_menu)
+        if status.added_menu_items:
+            self._runtime_menu_items = list(status.added_menu_items)
             _LOGGER.info(
                 "Restored %d runtime menu items for %s",
                 len(self._runtime_menu_items),
                 self.name,
             )
-            # Clean up
-            self._config.runtime_data.extra_data.pop("runtime_menu_items", None)
+
+        # Icons of alerts stay until the alert is cleared, also over a restart
+        alert_icons = []
+        if alerts := self._hass.data[DOMAIN].get("AlertsManager"):
+            entity_id = get_sensor_entity_from_instance(
+                self._hass, self._config.entry_id
+            )
+            alert_icons = alerts.get_status_icons(entity_id)
 
         # Build internal lists: config + runtime
         # Config icons first
         self._internal_status_icons = list(d.status_icons.copy())
 
         # Add runtime icons (avoid duplicates)
-        for icon in self._runtime_status_icons:
+        for icon in [*self._runtime_status_icons, *alert_icons]:
             if icon not in self._internal_status_icons:
                 self._internal_status_icons.append(icon)
 
@@ -160,14 +165,19 @@ class MenuManager(DeviceModule):
         MenuManagerServices(self._hass).unregister()
         return True
 
+    def _get_status(self) -> StatusManager:
+        """Return the status of the device, which this module waits for."""
+        return self._hass.data[DOMAIN][DEVICES][self._config.entry_id]["StatusManager"]
+
     def add_items(
         self,
         items: StatusOrMenuItemsType,
         menu: bool = False,
         show_menu: bool = False,
         timeout: int | None = None,
+        keep: bool = False,
     ) -> None:
-        """Add status/menu items."""
+        """Add status/menu items, and keep them over a restart if asked."""
         items = self.normalize_items(items)
         if isinstance(items, str):
             items = [items]
@@ -180,8 +190,8 @@ class MenuManager(DeviceModule):
         # Add items to menu or status items
         for item in items:
             self._add_remove_menu_item(
-                item, True
-            ) if menu else self._add_remove_status_item(item, True)
+                item, True, keep
+            ) if menu else self._add_remove_status_item(item, True, keep)
 
         # Handle item timeout for auto-remove
         if timeout:
@@ -264,14 +274,10 @@ class MenuManager(DeviceModule):
             if item not in self.status_icons
         ]
 
-        # Save runtime tracking lists to extra_data for restoration
-        # This allows runtime additions to persist through restarts
-        self._config.runtime_data.extra_data["runtime_status_icons"] = (
-            self._runtime_status_icons
-        )
-        self._config.runtime_data.extra_data["runtime_menu_items"] = (
-            self._runtime_menu_items
-        )
+        # The status is stored, so these are there again after a restart
+        status = self._get_status()
+        status.added_status_icons = list(self._runtime_status_icons)
+        status.added_menu_items = list(self._runtime_menu_items)
 
         if show_menu:
             self.toggle_menu(show_menu)
@@ -295,7 +301,9 @@ class MenuManager(DeviceModule):
             ),
         )
 
-    def _add_remove_status_item(self, icon: str, add: bool) -> None:
+    def _add_remove_status_item(
+        self, icon: str, add: bool, keep: bool = False
+    ) -> None:
         """Add or remove a status item."""
         if add:
             if icon not in self._internal_status_icons:
@@ -303,7 +311,7 @@ class MenuManager(DeviceModule):
                 _LOGGER.debug("Added status icon %s to %s", icon, self.name)
 
             # Track as runtime addition (if not already tracked)
-            if icon not in self._runtime_status_icons:
+            if keep and icon not in self._runtime_status_icons:
                 self._runtime_status_icons.append(icon)
                 _LOGGER.debug(
                     "Tracked %s as runtime status icon for %s", icon, self.name
@@ -321,7 +329,7 @@ class MenuManager(DeviceModule):
                     "Removed %s from runtime tracking for %s", icon, self.name
                 )
 
-    def _add_remove_menu_item(self, icon: str, add: bool) -> None:
+    def _add_remove_menu_item(self, icon: str, add: bool, keep: bool = False) -> None:
         """Add or remove a menu item."""
         if add:
             if icon not in self._internal_menu_items:
@@ -329,7 +337,7 @@ class MenuManager(DeviceModule):
                 _LOGGER.debug("Added menu item %s to %s", icon, self.name)
 
             # Track as runtime addition (if not already tracked)
-            if icon not in self._runtime_menu_items:
+            if keep and icon not in self._runtime_menu_items:
                 self._runtime_menu_items.append(icon)
                 _LOGGER.debug("Tracked %s as runtime menu item for %s", icon, self.name)
         else:
@@ -467,7 +475,10 @@ class MenuManagerServices:
             status_items = menu_manager.normalize_items(raw_status_item)
             if not status_items:
                 raise ServiceValidationError("Invalid or empty status_item provided")
-            menu_manager.add_items(items=status_items, menu=menu, timeout=timeout)
+            # An item with a timeout would stay forever after a restart
+            menu_manager.add_items(
+                items=status_items, menu=menu, timeout=timeout, keep=not timeout
+            )
 
     @callback
     def _handle_remove_status_item(self, call: ServiceCall):

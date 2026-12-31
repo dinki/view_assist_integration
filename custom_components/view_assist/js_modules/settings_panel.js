@@ -1,4 +1,5 @@
 import { createMirrorFrame } from "./mirror.js?v=1.0.32-rc22";
+import { addAnimations, readCss, styleIcon } from "./status_icon.js?v=0.1.0";
 
 // Used until a display has reported its size
 const MIRROR_SIZE = { width: 1280, height: 800 };
@@ -66,7 +67,10 @@ const STYLES = `
   .source { display: flex; align-items: center; justify-content: flex-end; gap: 0.2em; }
   .badge { font-size: 0.8em; white-space: nowrap; padding: 0.2em 0.6em; border-radius: 1em; background: var(--secondary-background-color); color: var(--secondary-text-color); }
   .badge.done { background: color-mix(in srgb, var(--success-color) 18%, transparent); color: var(--success-color); }
+  .plugin-open .hint { overflow-wrap: anywhere; }
   .requires { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.6em; margin-top: 0.4em; }
+  .badge.key { background: color-mix(in srgb, var(--warning-color) 22%, transparent); color: var(--primary-text-color); }
+  .badge ha-icon { --mdc-icon-size: 1.2em; vertical-align: text-bottom; margin-right: 0.3em; }
   .badge.own { background: color-mix(in srgb, var(--primary-color) 18%, transparent); color: var(--primary-color); }
   .error { color: var(--error-color); font-size: 0.85em; }
   .error:empty { display: none; }
@@ -121,7 +125,14 @@ const STYLES = `
   .bezel .cover:hover { background: none; box-shadow: 0 0 0 0.2em var(--primary-color); }
   .device .line { margin: 0.5em 0 0; }
   .device .name { font-size: 1.1em; font-weight: 500; overflow-wrap: anywhere; }
-  .device .link { padding: 0.3em 0.5em; color: var(--primary-color); }
+  .satellite-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr)); gap: 0.6em; margin: 0.8em 0 1.2em; }
+  .satellite-types button { text-align: left; }
+  .satellite-types .hint { font-weight: normal; }
+  .remove { max-width: 32em; text-align: center; }
+  .remove .primary { margin-left: 0.6em; }
+  .remove > div + div { margin-top: 0.6em; }
+  .remove .failed { color: var(--error-color); }
+  .device .link, .preview .link { padding: 0.3em 0.5em; color: var(--primary-color); }
   .about .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 1.6em; padding: 1.4em 0; border-top: thin solid var(--divider-color); }
   .about .columns p { margin: 0.4em 0 1em; color: var(--secondary-text-color); }
   .about .links { display: flex; flex-wrap: wrap; gap: 0.6em; }
@@ -149,6 +160,11 @@ const STYLES = `
   .mockup .item.wide textarea, .mockup .code, .mockup pre { font-family: var(--ha-font-family-code, monospace); font-size: 0.85em; line-height: 1.6; }
   .mockup .code { overflow-wrap: anywhere; }
   .mockup details { border-top: thin solid var(--divider-color); }
+  .mockup .icon-preview { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; height: 5.5em; padding: 0 1.2em; margin: 0.6em 0; border-radius: 0.75em;
+    background: linear-gradient(120deg, #0b5563, #1b2735); color: white; position: sticky; top: 4em; z-index: 1; }
+  .mockup .icon-preview ha-icon, .mockup .item > ha-icon.look { --mdc-icon-size: var(--va-header-icon-size); display: flex; align-items: center; justify-content: center; flex: none; line-height: 0; }
+  .mockup .icon-preview ha-icon { --va-header-icon-size: 56px; }
+  .mockup .item > ha-icon.look { --va-header-icon-size: 28px; }
   .mockup summary { padding: 0.8em 0; cursor: pointer; }
   .mockup pre { margin: 0 0 0.8em; padding: 0.8em; border-radius: 0.5em; background: var(--secondary-background-color); white-space: pre-wrap; overflow-wrap: anywhere; }
   .mockup .plugin-screen { width: 100%; max-width: 30em; aspect-ratio: 2 / 1; margin: 0 auto 0.6em; overflow: hidden; border-radius: 0.75em; background: #0b5563; }
@@ -176,6 +192,7 @@ const STYLES = `
   .mockup .item.stacked { display: block; }
   .mockup .item.stacked > * + * { margin-top: 0.6em; }
   .mockup .needs a { color: var(--primary-color); margin-right: 1em; }
+  .mockup .needs .hint a { margin: 0; }
   .mockup .plugin-open { display: flex; align-items: center; gap: 1em; padding: 0; text-align: left; }
   .mockup .item > .plugin-open { flex: 1; }
   .mockup .plugin-open .hint { display: block; }
@@ -193,6 +210,51 @@ const STYLES = `
   .mockup .plugin-thumb img, .mockup .plugin-shot img { width: 100%; height: 100%; object-fit: cover; }
   .mockup .plugin-about { display: flex; flex-wrap: wrap; gap: 1em 1.2em; margin: 0.6em 0; }
   .mockup .plugin-about > .grow { flex: 1 1 14em; min-width: 0; }
+  .mockup .chips { display: flex; flex-wrap: wrap; gap: 0.5em; margin: 0.4em 0 0.8em; }
+  .mockup .chips button { border-radius: 1.4em; padding: 0.4em 0.9em; }
+  .mockup .chips button[aria-pressed="true"] { border-color: var(--primary-color); }
+  .mockup .label { display: block; margin: 0.8em 0 0.3em; font-size: 0.85em; color: var(--secondary-text-color); }
+  .mockup .field { display: block; margin: 0.6em 0; }
+  .mockup button.link { padding: 0.4em 0; color: var(--primary-color); }
+  .mockup .or { margin: 0.6em 0; color: var(--secondary-text-color); }
+  .mockup .toggle { margin: 1em 0 0; }
+  /* Keeps the title clear of the header when an alert is opened */
+  .mockup.alerts { scroll-margin-top: 6em; }
+  .mockup .alert-file { max-height: 20em; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mockup .alert-space { container-type: inline-size; margin-bottom: 1em; }
+  .mockup .alert-grid { display: grid; gap: 1em; align-items: start; }
+  @container (min-width: 30em) {
+    .mockup .alert-grid { grid-template: auto 1fr / repeat(2, minmax(0, 1fr)); }
+    .mockup .alert-grid .editor:first-child { grid-row: span 2; }
+  }
+  @container (min-width: 48em) {
+    .mockup .alert-grid { grid-template: auto / repeat(3, minmax(0, 1fr)); }
+    .mockup .alert-grid .editor:first-child { grid-row: auto; }
+  }
+  .mockup .alert-grid .editor { margin: 0; min-width: 0; }
+  .mockup .alert-grid h3 { margin: 0 0 0.2em; }
+  .mockup .alert-setup { display: grid; gap: 1em; margin: 0.8em 0 1em; }
+  .mockup .alert-setup .editor { margin: 0; min-width: 0; }
+  .mockup .alert-setup h3 { margin: 0 0 0.2em; }
+  .mockup .alert-about { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 1.4em; }
+  .mockup .alert-about > .alert-screen { flex: 1 1 14em; max-width: 24em; }
+  .mockup .alert-about > .grow { flex: 1 1 14em; min-width: 0; }
+  .mockup .alert-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 0 1.4em; align-items: start; }
+  /* The name lines up with the pickers of Home Assistant beside it */
+  .mockup .alert-fields label.field > .label { margin: 0 0 0.6em; font-size: 1em; color: inherit; }
+  .mockup .alert-fields label.field > input { height: 56px; }
+  .mockup .alert-screen { container-type: inline-size; aspect-ratio: 2 / 1; margin: 0.6em 0; overflow: hidden; border-radius: 0.75em; color: white; }
+  .mockup .plugin-thumb.alert-screen { margin: 0; border-radius: 0.5em; color: white; }
+  .alert-screen .scene { position: relative; width: 100%; height: 100%; font-size: 5cqw; line-height: 1.3; text-align: left; background: linear-gradient(#d68a4e, #7c5063 60%, #35304a); }
+  .alert-screen .time { position: absolute; top: 3cqw; left: 4cqw; font-size: 1.6em; line-height: 1; }
+  .alert-screen .idle .time { top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 4em; }
+  .alert-screen .box { position: absolute; inset: 16cqw 5cqw 6cqw; display: flex; align-items: center; gap: 4cqw; padding: 0 5cqw; border-radius: 2cqw; background: rgba(0, 0, 0, 0.7); overflow: hidden; }
+  .alert-screen .box ha-icon { flex: none; --mdc-icon-size: 16cqw; }
+  .alert-screen .box b { font-size: 1.5em; font-weight: 600; }
+  .alert-screen .camera { position: absolute; inset: 11cqw 18cqw 4cqw; display: flex; align-items: center; justify-content: center; border-radius: 2cqw; background: linear-gradient(#7d9db5 45%, #6d7355 45%); }
+  .alert-screen .camera ha-icon { --mdc-icon-size: 14cqw; }
+  .alert-screen .small { position: absolute; top: 2cqw; right: 3cqw; line-height: 1; }
+  .alert-screen .small ha-icon { --mdc-icon-size: 8cqw; }
   .mockup [hidden] { display: none; }
   .mockup .line { display: flex; align-items: center; gap: 0.4em; margin-bottom: 0.4em; }
   .mockup .actions { display: flex; justify-content: flex-end; gap: 0.6em; margin-top: 1em; }
@@ -279,6 +341,20 @@ function createIcon(name) {
   const icon = create("ha-icon");
   icon.icon = name;
   return icon;
+}
+
+// A text in which web addresses can be opened, such as where to get an API key
+function createLinkedText(className, text) {
+  const box = create("div", className);
+  box.append(...text.split(/(https:\/\/[^\s<>"()]+[^\s<>"().,;:])/).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const link = create("a", "", part);
+    link.href = part;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    return link;
+  }));
+  return box;
 }
 
 function navigate(path) {
@@ -1822,6 +1898,12 @@ class PluginBrowser {
   _createSummary(plugin, onClick) {
     const open = create("button", "plugin-open");
     const text = create("span", "grow", plugin.display_name);
+    const setup = this._page._createSetupBadge(plugin);
+    if (setup.length) {
+      const line = create("div", "requires");
+      line.append(...setup);
+      text.append(line);
+    }
     text.append(create("span", "hint", plugin.description));
     if (plugin.examples.length) text.append(create("span", "hint", `\u201c${plugin.examples[0]}\u201d`));
     text.append(...this._page._createRequiredLine(plugin));
@@ -1911,6 +1993,21 @@ class PluginBrowser {
     await this.render(body, isUnfinished ? `${done}. ${this._text("plugin_finish_setup")}` : done);
   }
 
+  // What the user has to get and fill in, before it is installed
+  _createFillIn({ fill_in: items, needs_key: needsKey, is_filled_in: isFilledIn }) {
+    if (!items.length) return [];
+    const box = create("div", isFilledIn ? "needs" : "warning needs");
+    const title = isFilledIn ? "plugin_fill_in_done" : needsKey ? "plugin_fill_in_key" : "plugin_fill_in_details";
+    box.append(create("div", "", this._text(title)), ...items.map((item) => {
+      const row = create("div", "item");
+      const text = create("div", "grow", item.name);
+      if (item.description) text.append(createLinkedText("hint", item.description));
+      row.append(createIcon(item.is_key ? "mdi:key-variant" : "mdi:form-textbox"), text);
+      return row;
+    }));
+    return [box];
+  }
+
   // The page about a plugin, either one to install or one that is there
   _showPlugin(plugin, status) {
     if (!plugin.is_local) this._shown = plugin.name;
@@ -1921,7 +2018,7 @@ class PluginBrowser {
       if (plugin.is_local) this._page._showList();
       else this._showAll();
     });
-    title.append(back, create("h2", "", plugin.display_name), ...this._createState(plugin), ...this._createInstall(plugin, message, "primary"));
+    title.append(back, create("h2", "", plugin.display_name), ...this._page._createSetupBadge(plugin), ...this._createState(plugin), ...this._createInstall(plugin, message, "primary"));
     if (isThere || plugin.is_taken) {
       const open = create("button", "outlined", this._text("plugin_open"));
       open.addEventListener("click", () => this._page._openNamed(plugin.name));
@@ -1934,7 +2031,7 @@ class PluginBrowser {
     if (plugin.examples.length) text.append(create("h3", "", this._text("plugin_say")), ...plugin.examples.map((example) => create("div", "hint", example)));
     about.append(this._createPicture(plugin, "plugin-shot"), text);
 
-    const parts = [title, message, about];
+    const parts = [title, message, ...this._createFillIn(plugin), about];
     if (plugin.is_taken) parts.push(create("div", "warning", this._text("plugin_taken")));
     if (plugin.needs.length) {
       const rows = plugin.needs.map((need) => {
@@ -2130,6 +2227,152 @@ class MirrorPage {
 
 // Turns the intents of View Assist on or off. Unsaved changes are kept while another
 // page of the panel is shown
+const SATELLITE_TYPES = ["vaca", "view_audio", "audio_only"];
+
+// Adds a satellite with the same setup form as the page of the integration
+class AddSatellitePage {
+  constructor(panel) {
+    this._panel = panel;
+  }
+
+  _text(key, values) {
+    return this._panel._text(key, values);
+  }
+
+  render(main) {
+    const page = create("div", "mockup");
+    const types = create("div", "satellite-types");
+    types.setAttribute("role", "group");
+    types.setAttribute("aria-label", this._text("satellite_type"));
+    this._form = create("div");
+    const buttons = SATELLITE_TYPES.map((type) => {
+      const button = create("button", "outlined");
+      button.setAttribute("aria-pressed", false);
+      button.append(
+        create("div", "", this._panel._hass.localize(`component.${DOMAIN}.selector.type_selector.options.${type}`)),
+        create("div", "hint", this._text(`satellite_type_${type}`))
+      );
+      button.addEventListener("click", () => {
+        buttons.forEach((item) => item.setAttribute("aria-pressed", item === button));
+        this._choose(type);
+      });
+      return button;
+    });
+    types.append(...buttons);
+    page.append(create("h2", "", this._text("add_satellite")), create("p", "intro", this._text("satellite_type")), types, this._form);
+    main.append(page);
+    this._panel._stops.push(() => this._cancel());
+  }
+
+  // Home Assistant keeps a setup that was started until it is finished or cancelled
+  _cancel() {
+    this._choice = undefined;
+    if (this._flowId) this._drop(this._flowId);
+    this._flowId = undefined;
+  }
+
+  _drop(flowId) {
+    this._panel._hass.callApi("DELETE", `config/config_entries/flow/${flowId}`).catch((err) => console.debug("View Assist setup:", err));
+  }
+
+  async _choose(type) {
+    this._cancel();
+    const choice = (this._choice = {});
+    this._form.replaceChildren();
+    try {
+      const { flow_id: flowId } = await this._panel._hass.callApi("POST", "config/config_entries/flow", { handler: DOMAIN });
+      // Another type was chosen, or the page was left
+      if (choice !== this._choice) {
+        this._drop(flowId);
+        return;
+      }
+      this._flowId = flowId;
+      const step = await this._send({ type });
+      if (choice !== this._choice) return;
+      if (step.type !== "form") throw new Error(step.reason || step.type);
+      this._showForm(step.data_schema);
+    } catch (err) {
+      if (choice !== this._choice) return;
+      console.error("View Assist setup:", err);
+      this._form.replaceChildren(create("div", "error", this._text("satellite_form_failed")));
+    }
+  }
+
+  _send(data) {
+    return this._panel._hass.callApi("POST", `config/config_entries/flow/${this._flowId}`, data);
+  }
+
+  _showForm(schema) {
+    const values = {};
+    const errors = {};
+    this._panel._selectors = [];
+    const rows = schema.map((field) => {
+      errors[field.name] = create("div", "error");
+      return this._createRow(field, values, errors[field.name]);
+    });
+    const footer = create("footer");
+    const status = create("span", "status");
+    status.setAttribute("aria-live", "polite");
+    const add = create("button", "primary", this._text("satellite_add"));
+    add.addEventListener("click", async () => {
+      const missing = schema.filter(({ name, required }) => required && !values[name]);
+      schema.forEach(({ name }) => (errors[name].textContent = missing.some((field) => field.name === name) ? this._text("satellite_required") : ""));
+      status.className = "status";
+      status.textContent = "";
+      if (missing.length) {
+        errors[missing[0].name].scrollIntoView({ block: "center" });
+        return;
+      }
+      const choice = this._choice;
+      add.disabled = true;
+      status.textContent = this._text("satellite_adding");
+      try {
+        const step = await this._send(values);
+        if (step.type !== "create_entry") throw new Error(step.reason || step.type);
+        const isOpen = choice === this._choice;
+        if (isOpen) this._flowId = undefined;
+        await this._panel._showAdded(step.result.entry_id, isOpen);
+      } catch (err) {
+        console.error("View Assist setup:", err);
+        status.className = "status failed";
+        status.textContent = this._text("satellite_add_failed");
+        add.disabled = false;
+      }
+    });
+    footer.append(status, add);
+    this._form.replaceChildren(...rows, footer);
+  }
+
+  _createRow({ name, required, selector }, values, error) {
+    const label = `component.${DOMAIN}.config.step.options`;
+    const title = this._panel._hass.localize(`${label}.data.${name}`) || name;
+    const row = create("div", "row");
+    const text = create("div");
+    text.append(create("div", "", title));
+    const hint = this._panel._hass.localize(`${label}.data_description.${name}`);
+    if (hint) text.append(create("div", "hint", hint));
+    text.append(error);
+    const element = create("ha-selector");
+    element.hass = this._panel._hass;
+    // The name has no selector of its own
+    element.selector = selector ?? { text: {} };
+    element.required = Boolean(required);
+    element.setAttribute("aria-label", title);
+    element.addEventListener("value-changed", (event) => {
+      event.stopPropagation();
+      const value = event.detail.value;
+      element.value = value;
+      const used = typeof value === "string" ? value.trim() : value;
+      if (used) values[name] = used;
+      else delete values[name];
+      error.textContent = "";
+    });
+    this._panel._selectors.push(element);
+    row.append(text, element);
+    return row;
+  }
+}
+
 class IntentsPage {
   constructor(panel) {
     this._panel = panel;
@@ -2407,9 +2650,20 @@ class PluginsPage {
     return [row];
   }
 
+  // That more is to be done than installing it, or that this is done
+  _createSetupBadge({ needs_key: needsKey, needs_details: needsDetails, is_filled_in: isFilledIn }) {
+    if (!needsKey && !needsDetails) return [];
+    const kind = needsKey ? "key" : "details";
+    const badge = create("span", isFilledIn ? "badge done fixed" : "badge key fixed");
+    badge.append(createIcon(needsKey ? "mdi:key-variant" : "mdi:form-textbox"), this._text(`plugin_${isFilledIn ? "has" : "needs"}_${kind}`));
+    return [badge];
+  }
+
   _createBadges(plugin) {
     const badges = [create("span", "badge fixed", this._text(plugin.is_own ? "plugin_own" : "plugin_official"))];
-    if (plugin.enabled && !plugin.is_ready) badges.push(create("span", "badge fixed", this._text("plugin_needs_setup")));
+    // The badge with the key already says so if only something to fill in is missing
+    const isUnfinished = plugin.needs.some(({ status }) => status !== "ready" && status !== "fill_in") || (!plugin.is_ready && plugin.is_filled_in);
+    if (plugin.enabled && isUnfinished) badges.push(create("span", "badge fixed", this._text("plugin_needs_setup")));
     if (plugin.is_changed) badges.push(create("span", "badge own fixed", this._text("changed")));
     return badges;
   }
@@ -2723,7 +2977,9 @@ class PluginsPage {
         this._changed();
       });
       this._panel._selectors.push(selector);
-      return this._createRow(`settings.${option.key}`, option.name, option.description, selector);
+      const row = this._createRow(`settings.${option.key}`, option.name, option.description, selector);
+      row.querySelector(".hint")?.replaceWith(createLinkedText("hint", option.description));
+      return row;
     }));
     return rows.length ? rows : [create("div", "notice", this._text("plugin_no_settings"))];
   }
@@ -3379,6 +3635,1461 @@ class PluginsPage {
   }
 }
 
+const ALERT_REFRESH = 5000;
+const ALERT_KINDS = ["message", "camera", "icon"];
+const ALERT_CATEGORIES = ["security", "house", "people", "weather", "other"];
+const ALERT_FILE_SIZE = 64 * 1024;
+const ALERT_WAITS = [0, 60, 300, 600, 1800, 3600];
+const createAlertTrigger = () => ({ entity_id: "", from: "", to: "", for: 0 });
+
+// The alerts that show something when something happens at home. A list, and the page
+// that edits one. An unsaved draft is kept while another page of the panel is shown
+class AlertsPage {
+  constructor(panel) {
+    this._panel = panel;
+  }
+
+  get isDirty() {
+    return Boolean(this._draft) && !same(this._draft, this._saved);
+  }
+
+  _text(key, values) {
+    return this._panel._text(key, values);
+  }
+
+  _call(command, data) {
+    return this._panel._call({ type: `${DOMAIN}/alerts/${command}`, ...data });
+  }
+
+  render(main) {
+    this._page = create("div", "mockup alerts");
+    main.append(this._page);
+    if (this._share) this._showShare();
+    else if (this._setup) this._showSetup();
+    else if (this._draft) this._showEditor();
+    else this._showList();
+  }
+
+  forget() {
+    this._draft = this._saved = this._setup = this._share = undefined;
+  }
+
+  leave() {
+    if (this._isSending) return;
+    if (this.isDirty) this._ask("alert_leave_ask", "plugin_leave", () => this._close());
+    else this._close();
+  }
+
+  _close(status) {
+    this.forget();
+    this._panel._selectors = [];
+    this._showList(status);
+  }
+
+  async _load() {
+    const { alerts, showing } = await this._call("get");
+    this._alerts = alerts;
+    this._showing = showing;
+  }
+
+  async _showList(status = "") {
+    const page = this._page;
+    if (!this._alerts) page.replaceChildren(create("div", "notice", "…"));
+    try {
+      await this._load();
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      page.replaceChildren(create("div", "notice", this._text("load_failed")));
+      return;
+    }
+    if (page !== this._page || this._draft) return;
+
+    this._message = create("div", "hint", status);
+    this._message.setAttribute("aria-live", "polite");
+    const title = create("div", "title");
+    const add = create("button", "primary", this._text("alert_new"));
+    add.addEventListener("click", () => this._open());
+    title.append(create("h2", "", this._text("alerts")), add);
+    this._rows = create("div");
+    const tabs = create("div", "tabs");
+    tabs.append(...[false, true].map((isBrowsing) => {
+      const tab = create("button", "", isBrowsing ? this._text("plugins_browse") : this._text("alerts_mine", { count: this._alerts.length }));
+      tab.setAttribute("aria-pressed", isBrowsing === Boolean(this._isBrowsing));
+      tab.addEventListener("click", () => {
+        this._isBrowsing = isBrowsing;
+        this._showList();
+      });
+      return tab;
+    }));
+    page.replaceChildren(title, create("div", "intro", this._text("alerts_intro")), tabs, this._rows, this._message);
+    if (this._isBrowsing) {
+      clearInterval(this._timer);
+      this._showBrowser(this._rows);
+      return;
+    }
+    this._showRows();
+    this._watch(page);
+  }
+
+  // The alerts that others made, under a heading for each kind
+  async _showBrowser(body) {
+    if (!this._store) body.replaceChildren(create("div", "notice", "…"));
+    const file = create("input");
+    file.type = "file";
+    file.accept = ".json,application/json";
+    file.hidden = true;
+    file.setAttribute("aria-label", this._text("alert_from_file"));
+    file.addEventListener("change", () => this._openFile(file));
+    const add = create("button", "outlined", this._text("alert_from_file"));
+    add.addEventListener("click", () => file.click());
+    const line = create("div", "line");
+    line.append(create("div", "hint grow", this._text("alert_from_file_hint")), file, add);
+    const parts = [];
+    try {
+      this._store = await this._call("browse", { language: this._language });
+      if (this._store.is_local) parts.push(create("div", "warning", this._text("alerts_browse_local")));
+      ALERT_CATEGORIES.forEach((category) => {
+        const found = this._store.alerts.filter((shared) => shared.category === category);
+        if (found.length) parts.push(create("h3", "", this._text(`alert_category_${category}`)), ...found.map((shared) => this._createSharedRow(shared)));
+      });
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      parts.push(create("div", "notice", this._text("alerts_browse_failed")));
+    }
+    if (body.isConnected) body.replaceChildren(...parts, line);
+  }
+
+  get _language() {
+    return this._panel._hass.locale?.language || "en";
+  }
+
+  _isInstalled({ name }) {
+    return this._alerts.some(({ source }) => source && !source.is_file && source.name === name);
+  }
+
+  _createSharedRow(shared) {
+    const row = create("div", "item");
+    const open = create("button", "plugin-open");
+    const about = create("div", "grow", shared.display_name);
+    about.append(create("span", "hint", shared.description), create("span", "hint", this._text("alert_by", { author: shared.author })));
+    open.append(this._createScreen(shared.alert, "plugin-thumb"), about);
+    open.addEventListener("click", () => this._openSetup(shared));
+    const isInstalled = this._isInstalled(shared);
+    const label = this._text(isInstalled ? "alert_add_another" : "plugin_install");
+    const install = create("button", "outlined", label);
+    install.setAttribute("aria-label", `${label}: ${shared.display_name}`);
+    install.addEventListener("click", () => this._openSetup(shared));
+    row.append(open, ...(isInstalled ? [create("span", "badge done fixed", this._text("plugin_installed"))] : []), install);
+    return row;
+  }
+
+  async _openFile(input) {
+    const [file] = input.files;
+    if (!file) return;
+    this._message.textContent = "";
+    this._message.classList.remove("error");
+    try {
+      if (file.size > ALERT_FILE_SIZE) throw new Error("The file is too big");
+      const content = JSON.parse(await file.text());
+      this._openSetup(await this._call("check", { content, language: this._language }), true);
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      input.value = "";
+      this._message.classList.add("error");
+      this._message.textContent = this._text("alert_file_wrong");
+      this._message.scrollIntoView({ block: "center" });
+    }
+  }
+
+  // A shared alert becomes a draft, whose devices are still to be chosen
+  _openSetup(shared, isFile = false) {
+    const { name, version, author } = shared;
+    const alert = structuredClone(shared.alert);
+    const triggers = [...alert.triggers, ...(alert.stop?.triggers ?? [])].map((trigger) => {
+      const { device, ask, ...states } = trigger;
+      delete trigger.device;
+      delete trigger.ask;
+      trigger.entity_id = "";
+      return { trigger, device, ask, states };
+    });
+    const taken = this._alerts.map((item) => item.name.toLowerCase());
+    let title = shared.display_name;
+    for (let number = 2; taken.includes(title.toLowerCase()); number += 1) title = `${shared.display_name} ${number}`;
+    this._draft = { ...alert, name: title, enabled: true, satellites: [], cameras: [], source: { name, version, author, is_file: isFile } };
+    this._saved = structuredClone(this._draft);
+    this._setup = { shared, triggers, isFile };
+    this._showSetup();
+    this._scrollToTitle();
+  }
+
+  _showSetup() {
+    const { shared, isFile } = this._setup;
+    const draft = this._draft;
+    this._panel._selectors = [];
+    const title = create("div", "title");
+    title.append(
+      createIconButton("mdi:arrow-left", this._text("alert_back"), () => this.leave()),
+      create("h2", "", shared.display_name),
+      ...(!isFile && this._isInstalled(shared) ? [create("span", "badge done fixed", this._text("plugin_installed"))] : []),
+    );
+    const chips = create("div", "chips");
+    chips.setAttribute("role", "group");
+    chips.setAttribute("aria-label", this._text("alert_satellites"));
+    this._showChips(chips);
+
+    const fields = create("div", "alert-fields");
+    fields.append(
+      this._createInput("alert_name", draft, "name", "alert_name_hint"),
+      ...shared.devices.map((device) => this._createQuestion(device)),
+      ...(draft.kind === "camera"
+        ? [this._createSelector("alert_cameras", { entity: { multiple: true, domain: "camera" } }, draft.cameras, (value) => (draft.cameras = value || []))]
+        : []),
+    );
+    const questions = create("section", "editor");
+    questions.append(create("h3", "", this._text("alert_setup")), fields, create("div", "label", this._text("alert_satellites")), chips);
+    this._screen = this._createScreen(draft);
+    const spoken = create("div", "grow");
+    spoken.append(...this._createSpoken(draft), create("div", "hint", this._text("alert_setup_hint")));
+    const about = create("div", "alert-about");
+    about.append(this._screen, spoken);
+    const preview = create("section", "editor");
+    preview.append(create("h3", "", this._text("alert_preview")), about);
+    const space = create("div", "alert-setup");
+    space.append(preview, questions);
+    this._question = create("div");
+
+    this._status = create("span", "status");
+    this._status.setAttribute("aria-live", "polite");
+    this._testButton = create("button", "outlined", this._text("alert_test"));
+    this._testButton.addEventListener("click", () => this._test());
+    this._saveButton = create("button", "primary", this._text("plugin_install"));
+    this._saveButton.addEventListener("click", () => this._save());
+    this._convertButton = this._shareButton = undefined;
+    const footer = create("footer");
+    footer.append(this._status, this._testButton, this._saveButton);
+
+    this._page.replaceChildren(
+      title,
+      create("div", "intro", shared.description),
+      create("div", "hint", this._text("plugin_by", { version: shared.version, author: shared.author })),
+      ...(isFile ? [create("div", "warning", this._text("alert_file_hint"))] : []),
+      space,
+      this._question,
+      footer,
+    );
+    this._updateStatus("");
+  }
+
+  // The texts that a drawing of the screen does not have
+  _createSpoken({ speech, stop }) {
+    const shown = stop?.show ? [stop.header, stop.line1, stop.line2].filter(Boolean).join(", ") : "";
+    return [
+      ["alert_says", speech],
+      ["alert_stop_shows", shown],
+      ["alert_stop_says", stop?.speech],
+    ].filter(([, text]) => text).map(([key, text]) => create("div", "hint", this._text(key, { text })));
+  }
+
+  // One device can be used by more than one trigger, such as to start and to stop
+  _createQuestion({ key, question, filter }) {
+    const parts = this._setup.triggers.filter(({ device }) => device === key);
+    const box = create("div");
+    const details = create("div");
+    const showDetails = () => {
+      details.replaceChildren(...(parts[0].trigger.entity_id ? parts.flatMap((part) => this._createAnswers(part)) : []));
+    };
+    const selector = this._createSelector("alert_entity", { entity: { filter } }, parts[0].trigger.entity_id, (value) => {
+      const hasState = !["event", "button", "input_button"].includes(value.split(".")[0]);
+      parts.forEach(({ trigger, states }) => {
+        trigger.entity_id = value;
+        trigger.from = hasState ? states.from : "";
+        trigger.to = hasState ? states.to : "";
+      });
+      showDetails();
+    });
+    selector.label = question;
+    box.append(selector, details);
+    showDetails();
+    return box;
+  }
+
+  _createAnswers({ trigger, ask, states }) {
+    const answers = [];
+    if (trigger.entity_id.startsWith("event.")) answers.push(...this._createStates(trigger));
+    else if (ask) {
+      ["to", ...(states.from ? ["from"] : [])].forEach((key) => {
+        answers.push(this._createSelector(`alert_${key}`, { state: { entity_id: trigger.entity_id } }, trigger[key], (value) => (trigger[key] = value)));
+      });
+    }
+    if (states.for) answers.push(this._createWait(trigger));
+    return answers;
+  }
+
+  // The draft without the optional devices that were not chosen
+  _finishSetup() {
+    const alert = structuredClone(this._draft);
+    if (alert.stop) {
+      alert.stop.triggers = alert.stop.triggers.filter((trigger) => trigger.entity_id);
+      if (!alert.stop.triggers.length) alert.stop = null;
+    }
+    return alert;
+  }
+
+  _findSetupMistake() {
+    const { shared, triggers } = this._setup;
+    const isOptional = (key) => shared.devices.find((device) => device.key === key).optional;
+    if (triggers.some(({ trigger, device }) => !trigger.entity_id && !isOptional(device))) return "alert_need_device";
+    const isPress = ({ entity_id: id }) => ["event", "button", "input_button"].includes(id.split(".")[0]);
+    if (triggers.some(({ trigger, ask }) => ask && trigger.entity_id && !trigger.to && !trigger.from && !isPress(trigger))) return "alert_need_state";
+    return undefined;
+  }
+
+  _openShare() {
+    const { name, source, triggers, stop } = this._saved;
+    const starts = [...new Set(triggers.map((trigger) => trigger.entity_id))];
+    const stops = [...new Set((stop?.triggers ?? []).map((trigger) => trigger.entity_id))].filter((id) => !starts.includes(id));
+    this._share = {
+      name,
+      description: "",
+      author: source?.author ?? this._panel._hass.user?.name ?? "",
+      category: "other",
+      questions: Object.fromEntries([
+        ...starts.map((id) => [id, this._text("alert_question_start")]),
+        ...stops.map((id) => [id, this._text("alert_question_stop")]),
+      ]),
+    };
+    this._showShare();
+    this._scrollToTitle();
+  }
+
+  _showShare() {
+    const share = this._share;
+    const alert = this._saved;
+    this._panel._selectors = [];
+    const title = create("div", "title");
+    title.append(
+      createIconButton("mdi:arrow-left", this._text("cancel"), () => {
+        this._share = undefined;
+        this._showEditor();
+      }),
+      create("h2", "", this._text("alert_share_title", { name: alert.name })),
+    );
+    const result = create("div");
+    const status = create("span", "status");
+    status.setAttribute("aria-live", "polite");
+    const createField = (label, values, key, placeholder) => {
+      const input = create("input");
+      input.value = values[key];
+      input.maxLength = 300;
+      if (placeholder) input.placeholder = this._text(placeholder);
+      input.addEventListener("input", () => {
+        values[key] = input.value;
+        result.replaceChildren();
+        status.textContent = "";
+      });
+      return input;
+    };
+    const category = create("select");
+    ALERT_CATEGORIES.forEach((key) => {
+      const option = create("option", "", this._text(`alert_category_${key}`));
+      option.value = key;
+      category.append(option);
+    });
+    category.value = share.category;
+    category.addEventListener("change", () => {
+      share.category = category.value;
+      result.replaceChildren();
+    });
+    const about = create("section", "editor");
+    about.append(
+      create("h3", "", this._text("alert_share_about")),
+      this._createLabel("alert_name", createField("alert_name", share, "name")),
+      this._createLabel("alert_share_description", createField("alert_share_description", share, "description", "alert_share_description_hint")),
+      this._createLabel("alert_share_author", createField("alert_share_author", share, "author"), "alert_share_author_hint"),
+      this._createLabel("alert_share_category", category),
+      create("h3", "", this._text("alert_share_questions")),
+      create("div", "hint", this._text("alert_share_questions_hint")),
+      ...Object.keys(share.questions).map((id) => {
+        const box = create("label", "field");
+        box.append(create("span", "label", this._nameEntity(id)), createField("", share.questions, id));
+        return box;
+      }),
+    );
+    const preview = create("section", "editor");
+    preview.append(
+      create("h3", "", this._text("alert_preview")),
+      this._createScreen(alert),
+      ...this._createSpoken(alert),
+      create("div", "warning", this._text("alert_share_private")),
+    );
+    const grid = create("div", "alert-grid");
+    grid.append(about, preview);
+    const space = create("div", "alert-space");
+    space.append(grid);
+
+    const make = create("button", "primary", this._text("alert_share_make"));
+    make.addEventListener("click", async () => {
+      status.classList.remove("failed");
+      const { questions, ...info } = share;
+      if (![info.name, info.author, ...Object.values(questions)].every((text) => text.trim())) {
+        status.classList.add("failed");
+        status.textContent = this._text("alert_share_need");
+        return;
+      }
+      make.disabled = true;
+      try {
+        const { content } = await this._call("share", { alert_id: alert.id, language: this._language, questions, ...info });
+        result.replaceChildren(...this._createFile(content));
+        status.textContent = this._text("alert_share_ready");
+        result.scrollIntoView({ block: "nearest" });
+      } catch (err) {
+        console.error("View Assist alerts:", err);
+        status.classList.add("failed");
+        status.textContent = this._text(err.code === "invalid_alert" ? "alert_share_wrong" : "save_failed");
+      }
+      make.disabled = false;
+    });
+    const footer = create("footer");
+    footer.append(status, make);
+    this._page.replaceChildren(title, create("div", "intro", this._text("alert_share_intro")), space, result, footer);
+  }
+
+  // The file, and what is in it so that nothing is shared unseen
+  _createFile(content) {
+    const text = `${JSON.stringify(content, null, 2)}\n`;
+    const download = create("button", "outlined", this._text("alert_share_download"));
+    download.addEventListener("click", () => {
+      const link = create("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      link.download = `${content.name}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+    const line = create("div", "line");
+    line.append(create("h3", "grow", `${content.name}.json`), download);
+    const box = create("section", "editor");
+    box.append(line, create("pre", "alert-file", text));
+    return [box];
+  }
+
+  _showRows() {
+    const language = this._panel._hass.locale?.language || "en";
+    const alerts = [...this._alerts].sort((a, b) => a.name.localeCompare(b.name, language, { numeric: true }));
+    this._rows.replaceChildren(
+      ...(alerts.length ? alerts.map((alert) => this._createRow(alert)) : [create("div", "notice", this._text("alerts_none"))]),
+    );
+  }
+
+  // An alert can start or stop while the list is open
+  _watch(page) {
+    clearInterval(this._timer);
+    const timer = (this._timer = setInterval(async () => {
+      if (page !== this._page || !page.isConnected || this._draft) {
+        clearInterval(timer);
+        return;
+      }
+      const before = this._showing;
+      try {
+        await this._load();
+      } catch {
+        return;
+      }
+      if (page === this._page && !this._draft && !same(before, this._showing)) this._showRows();
+    }, ALERT_REFRESH));
+  }
+
+  _createRow(alert) {
+    const row = create("div", alert.enabled ? "item" : "item off");
+    const open = create("button", "plugin-open");
+    const about = create("div", "grow", alert.name);
+    about.append(
+      create("span", "hint", this._text("alert_starts", { when: this._describe(alert.triggers) })),
+      create("span", "hint", this._text("alert_stops", { when: this._describeStop(alert) })),
+      create("span", "hint", this._text("alert_on", { satellites: this._nameSatellites(alert) })),
+    );
+    if (alert.source) about.append(create("span", "hint", this._text("alert_by", { author: alert.source.author })));
+    open.append(this._createScreen(alert, "plugin-thumb"), about);
+    open.addEventListener("click", () => this._open(alert));
+    const edit = create("button", "outlined", this._text("plugin_edit"));
+    edit.setAttribute("aria-label", `${this._text("plugin_edit")}: ${alert.name}`);
+    edit.addEventListener("click", () => this._open(alert));
+    const toggle = createSwitch(alert.name, alert.enabled, (enabled) =>
+      this._change(toggle, "switch", { alert_id: alert.id, enabled }),
+    );
+    row.append(open);
+    if (this._showing.includes(alert.id)) {
+      const clear = create("button", "outlined", this._text("alert_clear"));
+      clear.setAttribute("aria-label", `${this._text("alert_clear")}: ${alert.name}`);
+      clear.addEventListener("click", () => this._change(clear, "clear", { alert_id: alert.id }));
+      row.append(create("span", "badge done fixed", this._text("alert_showing")), clear);
+    }
+    row.append(edit, toggle);
+    return row;
+  }
+
+  // A change that is made in the list
+  async _change(button, command, data) {
+    const page = this._page;
+    button.disabled = true;
+    this._message.textContent = this._text("saving");
+    let status = "saved";
+    try {
+      await this._call(command, data);
+      await this._load();
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      status = "save_failed";
+    }
+    if (page !== this._page || this._draft) return;
+    this._message.textContent = this._text(status);
+    this._showRows();
+  }
+
+  _nameEntity(entityId) {
+    return this._panel._hass.states[entityId]?.attributes.friendly_name || entityId;
+  }
+
+  _nameState(entityId, state) {
+    const { states, formatEntityState: format } = this._panel._hass;
+    return (states[entityId] && !entityId.startsWith("event.") && format?.(states[entityId], state)) || state;
+  }
+
+  _describe(triggers) {
+    return triggers
+      .map((trigger) => {
+        const { entity_id: entityId, from, to } = trigger;
+        const text = this._text(`alert_when${from ? "_from" : ""}${to ? "_to" : ""}`, {
+          name: this._nameEntity(entityId),
+          from: this._nameState(entityId, from),
+          to: this._nameState(entityId, to),
+        });
+        return trigger.for ? this._text("alert_when_for", { when: text, time: this._nameWait(trigger.for) }) : text;
+      })
+      .join(` ${this._text("alert_or")} `);
+  }
+
+  _describeStop(alert) {
+    if (alert.stop) return this._describe(alert.stop.triggers);
+    if (alert.kind === "icon" || alert.keep_icon) return this._text("alert_stops_clear");
+    return this._text("alert_stops_after", { count: alert.timeout });
+  }
+
+  _nameSatellites({ satellites }) {
+    if (satellites === "all") return this._text("alert_all");
+    return this._satellites.filter((entry) => satellites.includes(entry.entry_id)).map(({ title }) => title).join(", ") || "-";
+  }
+
+  get _satellites() {
+    return this._panel._entries.filter((entry) => !entry.is_master);
+  }
+
+  _nameWait(seconds) {
+    if (!seconds) return this._text("alert_right_away");
+    if (seconds % 60) return this._text("alert_seconds", { count: seconds });
+    return seconds === 60 ? this._text("alert_minute") : this._text("alert_minutes", { count: seconds / 60 });
+  }
+
+  // A drawing of what a satellite shows
+  _createScreen(alert, className = "") {
+    const screen = create("div", `alert-screen ${className}`);
+    screen.setAttribute("aria-hidden", "true");
+    const time = new Date().toLocaleTimeString(this._panel._hass.locale?.language, { hour: "numeric", minute: "2-digit" });
+    const isIcon = alert.kind === "icon";
+    const scene = create("div", isIcon ? "scene idle" : "scene");
+    scene.append(create("div", "time", time.replace(/\s?[AP]M$/i, "")));
+    if (alert.kind === "camera") {
+      const camera = create("div", "camera");
+      camera.append(createIcon("mdi:cctv"));
+      scene.append(camera);
+    } else if (!isIcon) {
+      const box = create("div", "box");
+      const words = create("div");
+      words.append(create("b", "", alert.header), create("div", "", alert.line1), create("div", "", alert.line2));
+      if (alert.icon) box.append(createIcon(alert.icon));
+      box.append(words);
+      scene.append(box);
+    }
+    if (alert.icon && (isIcon || alert.keep_icon)) {
+      const small = create("div", "small");
+      small.append(createIcon(alert.icon));
+      scene.append(small);
+    }
+    screen.append(scene);
+    return screen;
+  }
+
+  _open(alert) {
+    this._saved = alert ?? {
+      name: "", enabled: true, satellites: [], triggers: [createAlertTrigger()], kind: "message", icon: "mdi:bell",
+      header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, keep_icon: false, wake_screen: true, urgent: false, stop: null,
+    };
+    this._draft = structuredClone(this._saved);
+    this._stop = this._draft.stop;
+    this._showEditor();
+    this._scrollToTitle();
+  }
+
+  // Form controls of Home Assistant get their height later, which moves the page
+  _scrollToTitle() {
+    const page = this._page;
+    page.scrollIntoView();
+    setTimeout(() => page.scrollIntoView(), 300);
+  }
+
+  _showEditor() {
+    const draft = this._draft;
+    this._panel._selectors = [];
+    const title = create("div", "title");
+    this._testButton = create("button", "outlined", this._text("alert_test"));
+    this._testButton.addEventListener("click", () => this._test());
+    title.append(
+      createIconButton("mdi:arrow-left", this._text("alert_back"), () => this.leave()),
+      create("h2", "", this._saved.name || this._text("alert_new")),
+      this._testButton,
+    );
+    const name = this._createInput("alert_name", draft, "name", "alert_name_hint");
+    const chips = create("div", "chips");
+    chips.setAttribute("role", "group");
+    chips.setAttribute("aria-label", this._text("alert_satellites"));
+    this._showChips(chips);
+
+    this._start = create("section", "editor");
+    this._stopBox = create("section", "editor");
+    this._preview = create("section", "editor");
+    const grid = create("div", "alert-grid");
+    grid.append(this._start, this._stopBox, this._preview);
+    const space = create("div", "alert-space");
+    space.append(grid);
+    this._question = create("div");
+
+    this._status = create("span", "status");
+    this._status.setAttribute("aria-live", "polite");
+    this._saveButton = create("button", "primary", this._text("save"));
+    this._saveButton.addEventListener("click", () => this._save());
+    const footer = create("footer");
+    footer.append(this._status);
+    if (draft.id) {
+      const remove = create("button", "", this._text("alert_delete"));
+      remove.addEventListener("click", () =>
+        this._ask("alert_delete_ask", "alert_delete", async () => {
+          if (await this._send("delete", { alert_id: draft.id })) this._close(this._text("alert_deleted", { name: this._saved.name }));
+        }),
+      );
+      this._convertButton = create("button", "", this._text("alert_convert"));
+      this._convertButton.addEventListener("click", () => this._ask("alert_convert_ask", "alert_convert", () => this._convert()));
+      this._shareButton = create("button", "", this._text("alert_share"));
+      this._shareButton.addEventListener("click", () => this._openShare());
+      footer.append(remove, this._convertButton, this._shareButton);
+    } else this._convertButton = this._shareButton = undefined;
+    footer.append(this._saveButton);
+
+    this._page.replaceChildren(title, name, create("div", "label", this._text("alert_satellites")), chips, space, this._question, footer);
+    this._showStart();
+    this._showStop();
+    this._showPreview();
+    this._updateStatus();
+  }
+
+  _showChips(chips) {
+    const draft = this._draft;
+    const isAll = draft.satellites === "all";
+    const createChip = (text, isOn, onClick) => {
+      const chip = create("button", "outlined", text);
+      chip.setAttribute("aria-pressed", isOn);
+      chip.addEventListener("click", () => {
+        onClick();
+        const index = [...chips.children].indexOf(chip);
+        this._showChips(chips);
+        chips.children[index].focus();
+        this._changed();
+      });
+      return chip;
+    };
+    chips.replaceChildren(
+      createChip(this._text("alert_all"), isAll, () => (draft.satellites = isAll ? [] : "all")),
+      ...this._satellites.map(({ entry_id: id, title }) => {
+        const isOn = !isAll && draft.satellites.includes(id);
+        return createChip(title, isOn, () => {
+          const chosen = isAll ? [] : draft.satellites;
+          draft.satellites = isOn ? chosen.filter((item) => item !== id) : [...chosen, id];
+        });
+      }),
+    );
+  }
+
+  _createLabel(label, control, hint) {
+    const box = create("label", "field");
+    box.append(create("span", "label", this._text(label)), control);
+    if (hint) box.append(create("span", "hint", this._text(hint)));
+    return box;
+  }
+
+  _createInput(label, values, key, placeholder) {
+    const input = create("input");
+    input.value = values[key];
+    if (placeholder) input.placeholder = this._text(placeholder);
+    input.addEventListener("input", () => {
+      values[key] = input.value;
+      this._changed();
+    });
+    return this._createLabel(label, input);
+  }
+
+  _createTimeout(values) {
+    const input = create("input");
+    input.type = "number";
+    input.min = 5;
+    input.max = 3600;
+    input.value = values.timeout;
+    input.addEventListener("input", () => {
+      values.timeout = Number(input.value);
+      this._changed();
+    });
+    return this._createLabel("alert_timeout", input);
+  }
+
+  _createSelect(label, options, value, onChange) {
+    const select = create("select");
+    options.forEach(([key, text]) => {
+      const option = create("option", "", text);
+      option.value = key;
+      select.append(option);
+    });
+    select.value = value;
+    select.addEventListener("change", () => {
+      onChange(select.value);
+      this._changed();
+    });
+    return this._createLabel(label, select);
+  }
+
+  // A form control of Home Assistant, which has its own label
+  _createSelector(label, selector, value, onChange) {
+    const element = create("ha-selector", "field");
+    element.hass = this._panel._hass;
+    element.selector = selector;
+    element.required = false;
+    element.label = this._text(label);
+    element.value = value === "" ? undefined : value;
+    element.addEventListener("value-changed", (event) => {
+      event.stopPropagation();
+      element.value = event.detail.value;
+      onChange(event.detail.value ?? "");
+      this._changed();
+    });
+    this._panel._selectors = [...this._panel._selectors.filter((item) => item.isConnected), element];
+    return element;
+  }
+
+  _createToggle(label, hint, isOn, onChange) {
+    const row = create("div", "line toggle");
+    const text = create("div", "grow", this._text(label));
+    if (hint) text.append(create("div", "hint", this._text(hint)));
+    row.append(text, createSwitch(this._text(label), isOn, (value) => {
+      onChange(value);
+      this._changed();
+    }));
+    return row;
+  }
+
+  _createTriggers(triggers, show) {
+    const rows = triggers.flatMap((trigger, index) => {
+      const { entity_id: entityId } = trigger;
+      const entity = this._createSelector("alert_entity", { entity: {} }, entityId, (value) => {
+        Object.assign(trigger, { entity_id: value, from: "", to: "" });
+        show();
+      });
+      const parts = [entity];
+      if (entityId) {
+        parts.push(...this._createStates(trigger), this._createWait(trigger));
+      }
+      if (triggers.length > 1) {
+        const remove = create("button", "link", this._text("alert_remove_trigger"));
+        remove.addEventListener("click", () => {
+          triggers.splice(index, 1);
+          show();
+          this._changed();
+        });
+        parts.push(remove);
+      }
+      return [...(index ? [create("div", "or", this._text("alert_or"))] : []), ...parts];
+    });
+    const add = create("button", "link", this._text("alert_add_trigger"));
+    add.addEventListener("click", () => {
+      triggers.push(createAlertTrigger());
+      show();
+      this._changed();
+    });
+    return [create("div", "label", this._text("alert_when_label")), ...rows, add];
+  }
+
+  _createWait(trigger) {
+    const waits = ALERT_WAITS.includes(trigger.for) ? ALERT_WAITS : [...ALERT_WAITS, trigger.for].sort((a, b) => a - b);
+    return this._createSelect("alert_for", waits.map((wait) => [wait, this._nameWait(wait)]), trigger.for, (value) => (trigger.for = Number(value)));
+  }
+
+  // The state of an event or a button is the time of its last press, so that is not asked for
+  _createStates(trigger) {
+    const { entity_id: entityId } = trigger;
+    const domain = entityId.split(".")[0];
+    if (domain === "button" || domain === "input_button") return [];
+    if (domain === "event") {
+      const types = this._panel._hass.states[entityId]?.attributes.event_types ?? [];
+      if (trigger.to && !types.includes(trigger.to)) types.push(trigger.to);
+      if (types.length < 2 && !trigger.to) return [];
+      return [this._createSelect("alert_event_type", [["", this._text("alert_any")], ...types.map((type) => [type, type])], trigger.to, (value) => (trigger.to = value))];
+    }
+    return ["to", "from"].map((key) =>
+      this._createSelector(`alert_${key}`, { state: { entity_id: entityId } }, trigger[key], (value) => (trigger[key] = value)),
+    );
+  }
+
+  _createMessage(values) {
+    return [
+      this._createSelector("alert_icon", { icon: {} }, values.icon, (value) => (values.icon = value)),
+      this._createInput("alert_header", values, "header"),
+      this._createInput("alert_line1", values, "line1"),
+      this._createInput("alert_line2", values, "line2"),
+    ];
+  }
+
+  // Form controls of Home Assistant are empty at first, which would make the page jump
+  _replace(box, parts) {
+    box.style.minHeight = `${box.offsetHeight}px`;
+    box.replaceChildren(...parts);
+    setTimeout(() => (box.style.minHeight = ""), 500);
+  }
+
+  _showStart() {
+    const draft = this._draft;
+    const show = () => this._showStart();
+    const kinds = create("div", "chips");
+    kinds.setAttribute("role", "group");
+    kinds.setAttribute("aria-label", this._text("alert_kind"));
+    kinds.append(...ALERT_KINDS.map((kind) => {
+      const chip = create("button", "outlined", this._text(`alert_kind_${kind}`));
+      chip.setAttribute("aria-pressed", kind === draft.kind);
+      chip.addEventListener("click", () => {
+        draft.kind = kind;
+        show();
+        this._start.querySelector(`[aria-label="${this._text("alert_kind")}"] [aria-pressed="true"]`).focus({ preventScroll: true });
+        this._changed();
+      });
+      return chip;
+    }));
+    const icon = () => this._createSelector("alert_icon", { icon: {} }, draft.icon, (value) => (draft.icon = value));
+    const parts = {
+      message: () => this._createMessage(draft),
+      camera: () => [
+        this._createSelector("alert_cameras", { entity: { multiple: true, domain: "camera" } }, draft.cameras, (value) => (draft.cameras = value || [])),
+        ...(draft.keep_icon ? [icon()] : []),
+      ],
+      icon: () => [icon()],
+    }[draft.kind]();
+    parts.push(this._createInput("alert_speech", draft, "speech", "alert_speech_hint"));
+    if (draft.kind !== "icon") {
+      parts.push(
+        this._createTimeout(draft),
+        this._createToggle("alert_keep_icon", "alert_keep_icon_hint", draft.keep_icon, (value) => {
+          draft.keep_icon = value;
+          if (draft.kind === "camera") show();
+        }),
+      );
+    }
+    this._replace(this._start, [
+      create("h3", "", this._text("alert_start")),
+      create("div", "hint", this._text("alert_start_hint")),
+      ...this._createTriggers(draft.triggers, show),
+      create("div", "label", this._text("alert_kind")),
+      kinds,
+      ...parts,
+    ]);
+  }
+
+  _showStop() {
+    const draft = this._draft;
+    const show = () => this._showStop();
+    const title = create("div", "line");
+    title.append(create("h3", "grow", this._text("alert_stop")), createSwitch(this._text("alert_stop_use"), Boolean(draft.stop), (isOn) => {
+      // What was filled in comes back when it is turned on again
+      this._stop ??= { triggers: [createAlertTrigger()], show: false, icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20 };
+      draft.stop = isOn ? this._stop : null;
+      show();
+      this._stopBox.querySelector("button.switch").focus();
+      this._changed();
+    }));
+    const parts = [title, create("div", "hint", this._text("alert_stop_hint"))];
+    if (draft.stop) {
+      const { stop } = draft;
+      parts.push(
+        ...this._createTriggers(stop.triggers, show),
+        this._createSelect("alert_then", [["clear", this._text("alert_then_clear")], ["show", this._text("alert_then_show")]], stop.show ? "show" : "clear", (value) => {
+          stop.show = value === "show";
+          show();
+        }),
+        ...(stop.show ? [...this._createMessage(stop), this._createTimeout(stop)] : []),
+        this._createInput("alert_speech", stop, "speech", "alert_speech_hint"),
+      );
+    }
+    this._replace(this._stopBox, parts);
+  }
+
+  _showPreview() {
+    const draft = this._draft;
+    this._screen = this._createScreen(draft);
+    this._preview.replaceChildren(
+      create("h3", "", this._text("alert_preview")),
+      this._screen,
+      this._createToggle("alert_wake", "alert_wake_hint", draft.wake_screen, (value) => (draft.wake_screen = value)),
+      this._createToggle("alert_urgent", "alert_urgent_hint", draft.urgent, (value) => (draft.urgent = value)),
+    );
+  }
+
+  _changed() {
+    const screen = this._createScreen(this._draft);
+    this._screen.replaceWith(screen);
+    this._screen = screen;
+    this._updateStatus();
+  }
+
+  _updateStatus(text, failed = false) {
+    this._status.textContent = text ?? this._text(this.isDirty ? "unsaved" : "no_changes");
+    this._status.classList.toggle("failed", failed);
+    this._saveButton.disabled = (!this.isDirty && !this._setup) || Boolean(this._isSending);
+    this._testButton.disabled = Boolean(this._isSending);
+    // These are made from what is saved
+    [this._convertButton, this._shareButton].filter(Boolean).forEach((button) => (button.disabled = this.isDirty || Boolean(this._isSending)));
+  }
+
+  // The first thing that is missing, or nothing
+  _findMistake(isTest = false, draft = this._draft) {
+    const { name, satellites, triggers, kind, cameras, icon, keep_icon: keepIcon, stop } = draft;
+    const isBlank = (values) => ![values.header, values.line1, values.line2].some((text) => text.trim());
+    const isWrongTime = (values) => !Number.isInteger(values.timeout) || values.timeout < 5 || values.timeout > 3600;
+    if (!isTest && !name.trim()) return "alert_need_name";
+    if (!satellites.length) return "alert_need_satellites";
+    if (!isTest && triggers.some((trigger) => !trigger.entity_id)) return "alert_need_start";
+    if (kind === "message" && isBlank(draft)) return "alert_need_text";
+    if (kind === "camera" && !cameras.length) return "alert_need_camera";
+    if ((kind === "icon" || keepIcon) && !icon) return "alert_need_icon";
+    if (kind !== "icon" && isWrongTime(draft)) return "alert_need_time";
+    if (isTest || !stop) return undefined;
+    if (stop.triggers.some((trigger) => !trigger.entity_id)) return "alert_need_stop";
+    if (stop.show && isBlank(stop)) return "alert_need_stop_text";
+    if (stop.show && isWrongTime(stop)) return "alert_need_time";
+    return undefined;
+  }
+
+  async _test() {
+    const mistake = this._findMistake(true);
+    if (mistake) this._updateStatus(this._text(mistake), true);
+    else if (await this._send("test", { alert: this._draft })) this._updateStatus(this._text("alert_tested"));
+  }
+
+  async _save() {
+    const alert = this._setup ? this._finishSetup() : this._draft;
+    const mistake = (this._setup && this._findSetupMistake()) ?? this._findMistake(false, alert);
+    if (mistake) {
+      this._updateStatus(this._text(mistake), true);
+      return;
+    }
+    const status = this._setup ? this._text("plugin_install_done", { name: alert.name }) : this._text("saved");
+    if (!(await this._send("save", { alert }))) return;
+    this._isBrowsing = false;
+    this._close(status);
+  }
+
+  // Makes a normal automation, and turns the alert off so that it is not shown twice
+  async _convert() {
+    const { id } = this._draft;
+    const automationId = String(Date.now());
+    this._isSending = true;
+    this._updateStatus(this._text("saving"));
+    try {
+      const config = await this._call("automation", { alert_id: id });
+      await this._panel._hass.callApi("POST", `config/automation/config/${automationId}`, config);
+      await this._call("switch", { alert_id: id, enabled: false });
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      this._isSending = false;
+      this._updateStatus(this._text("save_failed"), true);
+      return;
+    }
+    this._isSending = false;
+    this.forget();
+    navigate(`/config/automation/edit/${automationId}`);
+  }
+
+  async _send(command, data) {
+    this._isSending = true;
+    this._updateStatus(this._text("saving"));
+    try {
+      await this._call(command, data);
+      this._isSending = false;
+      return true;
+    } catch (err) {
+      console.error("View Assist alerts:", err);
+      this._isSending = false;
+      const key = { name_taken: "alert_name_taken", not_shown: "alert_not_shown" }[err.code] ?? "save_failed";
+      this._updateStatus(this._text(key), true);
+      return false;
+    }
+  }
+
+  _ask(question, action, onConfirm) {
+    const box = create("div", "editor plugin-question");
+    const actions = create("div", "actions");
+    const cancel = create("button", "", this._text("cancel"));
+    cancel.addEventListener("click", () => this._question.replaceChildren());
+    const confirm = create("button", "primary", this._text(action));
+    confirm.addEventListener("click", async () => {
+      confirm.disabled = true;
+      await onConfirm();
+      confirm.disabled = false;
+    });
+    actions.append(cancel, confirm);
+    box.append(create("div", "", this._text(question)), actions);
+    this._question.replaceChildren(box);
+    box.scrollIntoView({ block: "nearest" });
+    cancel.focus({ preventScroll: true });
+  }
+}
+
+const ICON_TAPS = ["none", "remove", "remove_all", "view", "entity", "voice", "action"];
+const ICON_ANIMATIONS = ["", "blink", "pulse", "spin", "shake"];
+const NEW_ICON = {
+  name: "", icon: "", color: "", background: "", radius: 0, border: 0, border_color: "", size: 100, animation: "", speed: 3, css: "",
+  tap: "none", view: "", entity_id: "", icon_off: "", command: "", speak: false, tap_action: {},
+};
+// The lowest and highest number that can be chosen
+const ICON_RANGES = { size: [30, 100], radius: [0, 50], border: [0, 15], speed: [0.5, 10] };
+// Always in the code of an icon, also when they are not changed
+const ICON_CODE_KEYS = ["name", "icon", "tap"];
+const ICON_ENTITY_DOMAINS = [
+  "automation", "button", "climate", "cover", "fan", "group", "humidifier", "input_boolean", "input_button", "light", "lock",
+  "media_player", "scene", "script", "siren", "switch", "valve",
+];
+
+// The status icons that users make themselves, by name. A list, and the page that edits one
+class StatusIconsPage extends AlertsPage {
+  _call(command, data) {
+    return this._panel._call({ type: `${DOMAIN}/status_icons/${command}`, ...data });
+  }
+
+  get isDirty() {
+    return super.isDirty || Boolean(this._codeError);
+  }
+
+  forget() {
+    super.forget();
+    this._isCode = false;
+    this._isActionYaml = false;
+    this._codeError = undefined;
+  }
+
+  leave() {
+    if (this._isSending) return;
+    if (this.isDirty) this._ask("icon_leave_ask", "plugin_leave", () => this._close());
+    else this._close();
+  }
+
+  async _load() {
+    this._info = await this._call("get");
+  }
+
+  async _showList(status = "") {
+    const page = this._page;
+    if (!this._info) page.replaceChildren(create("div", "notice", "…"));
+    try {
+      await this._load();
+    } catch (err) {
+      console.error("View Assist status icons:", err);
+      page.replaceChildren(create("div", "notice", this._text("load_failed")));
+      return;
+    }
+    if (page !== this._page || this._draft) return;
+
+    const { icons, missing, built_in: builtIn } = this._info;
+    const title = create("div", "title");
+    const add = create("button", "primary", this._text("icon_new"));
+    add.addEventListener("click", () => this._open());
+    title.append(create("h2", "", this._text("icons")), add);
+    const message = create("div", "hint", status);
+    message.setAttribute("aria-live", "polite");
+    const parts = [title, create("div", "intro", this._text("icons_intro")), message];
+    if (missing.length) {
+      parts.push(create("h3", "", this._text("icons_missing")), create("div", "hint", this._text("icons_missing_hint")));
+      parts.push(...missing.map((name) => {
+        const make = create("button", "outlined", this._text("icon_make"));
+        make.setAttribute("aria-label", `${this._text("icon_make")}: ${name}`);
+        make.addEventListener("click", () => this._open(undefined, name));
+        return this._createItem("mdi:alert-circle-outline", name, "", make);
+      }));
+    }
+    const sorted = [...icons].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    parts.push(create("h3", "", this._text("icons_mine")));
+    if (!sorted.length) parts.push(create("div", "hint", this._text("icons_none")));
+    parts.push(...sorted.map((icon) => {
+      const edit = create("button", "outlined", this._text("plugin_edit"));
+      edit.setAttribute("aria-label", `${this._text("plugin_edit")}: ${icon.name}`);
+      edit.addEventListener("click", () => this._open(icon));
+      const row = this._createItem(icon.icon, icon.name, this._describeTap(icon), edit);
+      row.firstChild.className = "look";
+      styleIcon(row.firstChild, icon);
+      return row;
+    }));
+    const details = create("details");
+    details.append(
+      create("summary", "", this._text("icons_built_in")),
+      ...Object.entries(builtIn).map(([name, icon]) => this._createItem(icon, name, this._text(`icon_built_in_${name}`))),
+    );
+    parts.push(create("h3"), details);
+    page.replaceChildren(...parts);
+  }
+
+  _createItem(icon, name, hint, ...controls) {
+    const row = create("div", "item");
+    const text = create("div", "grow", name);
+    if (hint) text.append(create("div", "hint", hint));
+    row.append(createIcon(icon), text, ...controls);
+    return row;
+  }
+
+  _describeTap({ tap, view, entity_id: entityId, command, tap_action: action }) {
+    return this._text(`icon_does_${tap}`, { view, name: this._nameEntity(entityId), command, action: action?.action });
+  }
+
+  _open(icon, name = "") {
+    this._saved = { ...NEW_ICON, ...icon };
+    this._draft = { ...this._saved, ...(name && { name }) };
+    this._showEditor();
+    this._scrollToTitle();
+  }
+
+  _showEditor() {
+    const draft = this._draft;
+    this._panel._selectors = [];
+    const title = create("div", "title");
+    title.append(
+      createIconButton("mdi:arrow-left", this._text("icon_back"), () => this.leave()),
+      create("h2", "", this._saved.name || this._text("icon_new")),
+    );
+    const toggle = create("button", "outlined", this._text(this._isCode ? "icon_show_form" : "icon_show_code"));
+    toggle.addEventListener("click", () => {
+      if (this._codeError) return;
+      this._isCode = !this._isCode;
+      this._showEditor();
+    });
+    title.append(toggle);
+    const name = this._createInput("icon_name", draft, "name", "icon_name_example");
+    name.append(create("span", "hint", this._text("icon_name_hint")));
+    this._preview = create("div", "icon-preview");
+    this._preview.setAttribute("role", "img");
+    this._preview.setAttribute("aria-label", this._text("icon_preview"));
+    addAnimations(this._panel.shadowRoot);
+    const own = create("textarea", "code");
+    own.rows = 4;
+    own.value = draft.css;
+    own.placeholder = "border: 2px solid white\nbox-shadow: 0 0 10px red";
+    own.addEventListener("input", () => {
+      draft.css = own.value;
+      this._changed();
+    });
+    const more = create("details");
+    more.open = Boolean(draft.css);
+    more.append(create("summary", "", this._text("icon_css")), create("div", "hint", this._text("icon_css_hint")), own);
+    own.setAttribute("aria-label", this._text("icon_css"));
+    this._shapeBox = create("div");
+    this._speedBox = create("div");
+    this._tapBox = create("div");
+    this._question = create("div");
+
+    this._status = create("span", "status");
+    this._status.setAttribute("aria-live", "polite");
+    this._saveButton = create("button", "primary", this._text("save"));
+    this._saveButton.addEventListener("click", () => this._save());
+    const footer = create("footer");
+    footer.append(this._status);
+    if (draft.id) {
+      const remove = create("button", "", this._text("alert_delete"));
+      remove.addEventListener("click", () =>
+        this._ask("icon_delete_ask", "alert_delete", async () => {
+          if (await this._send("delete", { icon_id: draft.id })) this._close(this._text("alert_deleted", { name: this._saved.name }));
+        }),
+      );
+      footer.append(remove);
+    }
+    footer.append(this._saveButton);
+    this._page.replaceChildren(
+      title,
+      this._preview,
+      ...(this._isCode ? this._createCode() : this._createForm(name, more)),
+      this._question,
+      footer,
+    );
+    if (!this._isCode) {
+      this._showShape();
+      this._showSpeed();
+      this._showTap();
+    }
+    this._showPreview();
+    this._updateStatus();
+  }
+
+  _createForm(name, more) {
+    const draft = this._draft;
+    return [
+      name,
+      this._createSelector("alert_icon", { icon: {} }, draft.icon, (value) => (draft.icon = value)),
+      this._createSelector("icon_color", { ui_color: {} }, draft.color, (value) => (draft.color = value)),
+      this._createSelector("icon_background", { ui_color: {} }, draft.background, (value) => {
+        // Room around the icon, and round corners, unless something was chosen before
+        if (value && !draft.background && !draft.radius && draft.size === 100) Object.assign(draft, { radius: 25, size: 75 });
+        draft.background = value;
+        this._showShape();
+      }),
+      this._shapeBox,
+      this._createSelect("icon_animation", ICON_ANIMATIONS.map((item) => [item, this._text(`icon_animation_${item || "none"}`)]), draft.animation, (value) => {
+        draft.animation = value;
+        this._showSpeed();
+      }),
+      this._speedBox,
+      more,
+      this._createSelect("icon_tap", ICON_TAPS.map((tap) => [tap, this._text(`icon_tap_${tap}`)]), draft.tap, (value) => {
+        draft.tap = value;
+        this._showTap();
+      }),
+      this._tapBox,
+    ];
+  }
+
+  // The icon as text, to share it. Settings that were not changed are left out
+  _createCode() {
+    const code = Object.fromEntries(
+      Object.entries(NEW_ICON)
+        .filter(([key, value]) => ICON_CODE_KEYS.includes(key) || !same(this._draft[key], value))
+        .map(([key]) => [key, this._draft[key]]),
+    );
+    const box = this._createYaml(code, "icon_wrong_code", (value) => this._readCode(value));
+    return [create("div", "hint", this._text("icon_code_hint")), box];
+  }
+
+  // The YAML editor of Home Assistant. read takes over the value, or returns what is wrong with it
+  _createYaml(value, wrong, read) {
+    return this._createLoaded("ha-yaml-editor", { object: {} }, (editor) => {
+      editor.defaultValue = value;
+      editor.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        const { value: entered, isValid } = event.detail;
+        this._codeError = isValid ? read(entered) : this._text(wrong);
+        this._changed();
+      });
+    });
+  }
+
+  // An element of Home Assistant that is only loaded with the selector that uses it
+  _createLoaded(tag, selector, setUp) {
+    const box = create("div");
+    const loader = create("ha-selector");
+    loader.hidden = true;
+    loader.hass = this._panel._hass;
+    loader.selector = selector;
+    box.append(loader);
+    customElements.whenDefined(tag).then(() => {
+      const element = create(tag);
+      element.hass = this._panel._hass;
+      setUp(element);
+      this._panel._selectors.push(element);
+      box.replaceChildren(element);
+    });
+    return box;
+  }
+
+  // Takes over the settings in the code, or returns what is wrong with it
+  _readCode(code) {
+    if (!code || typeof code !== "object" || Array.isArray(code)) return this._text("icon_wrong_code");
+    const icon = { ...NEW_ICON };
+    for (const [name, value] of Object.entries(code)) {
+      if (!Object.hasOwn(NEW_ICON, name)) return this._text("icon_unknown_setting", { name });
+      if (value === null) continue;
+      const type = typeof NEW_ICON[name];
+      icon[name] = type === "string" && typeof value === "number" ? String(value) : value;
+      const [lowest, highest] = ICON_RANGES[name] ?? [];
+      const choices = { tap: ICON_TAPS, animation: ICON_ANIMATIONS }[name];
+      if (name === "tap_action") {
+        icon[name] = this._readAction(value);
+        if (!icon[name]) return this._text("icon_wrong_action");
+      }
+      if (typeof icon[name] !== type || value < lowest || value > highest || (choices && !choices.includes(value))) {
+        return this._text("icon_wrong_setting", { name });
+      }
+    }
+    // The draft is changed in place, because the buttons of the page use it
+    Object.assign(this._draft, icon);
+    return undefined;
+  }
+
+  // Returns the action in YAML that was entered, or undefined if it is not one.
+  // It may be an item of a list, as in an automation, or have the old name "service"
+  _readAction(value) {
+    const item = Array.isArray(value) && value.length === 1 ? value[0] : value;
+    if (!item || typeof item !== "object" || Array.isArray(item)) return undefined;
+    const { service, action = service, ...rest } = item;
+    return /^[a-z0-9_]+\.[a-z0-9_]+$/.test(action) ? { action, ...rest } : undefined;
+  }
+
+  // The action of a tap, in the form of the developer tools or as YAML
+  _createAction() {
+    const draft = this._draft;
+    const tabs = create("div", "tabs");
+    tabs.append(...[false, true].map((isYaml) => {
+      const tab = create("button", "", this._text(isYaml ? "icon_action_yaml" : "icon_action_form"));
+      tab.setAttribute("aria-pressed", isYaml === Boolean(this._isActionYaml));
+      tab.addEventListener("click", () => {
+        if (this._codeError) return;
+        this._isActionYaml = isYaml;
+        this._showTap();
+      });
+      return tab;
+    }));
+    if (this._isActionYaml) {
+      const value = Object.keys(draft.tap_action).length ? draft.tap_action : undefined;
+      const editor = this._createYaml(value, "icon_wrong_action", (entered) => {
+        const action = this._readAction(entered);
+        if (!action) return this._text("icon_wrong_action");
+        draft.tap_action = action;
+        return undefined;
+      });
+      return [tabs, create("div", "hint", this._text("icon_action_hint")), editor];
+    }
+    const form = this._createLoaded("ha-service-control", { action: {} }, (element) => {
+      element.value = draft.tap_action;
+      element.showAdvanced = true;
+      element.narrow = true;
+      element.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        draft.tap_action = event.detail.value ?? {};
+        element.value = draft.tap_action;
+        this._changed();
+      });
+    });
+    return [tabs, form];
+  }
+
+  _createSlider(key, step, unit) {
+    const [min, max] = ICON_RANGES[key];
+    const number = { min, max, step, mode: "slider", unit_of_measurement: unit };
+    return this._createSelector(`icon_${key}`, { number }, this._draft[key], (value) => {
+      this._draft[key] = Number(value);
+      if (key === "border") this._showBorder();
+    });
+  }
+
+  _showShape() {
+    this._borderBox = create("div");
+    this._replace(this._shapeBox, [
+      this._createSlider("size", 5, "%"),
+      this._createSlider("radius", 5, "%"),
+      this._createSlider("border", 1, "%"),
+      this._borderBox,
+    ]);
+    this._showBorder();
+  }
+
+  _showBorder() {
+    const draft = this._draft;
+    if (Boolean(draft.border) === this._borderBox.hasChildNodes()) return;
+    this._borderBox.replaceChildren(
+      ...(draft.border ? [this._createSelector("icon_border_color", { ui_color: {} }, draft.border_color, (value) => (draft.border_color = value))] : []),
+    );
+  }
+
+  _showSpeed() {
+    this._replace(this._speedBox, this._draft.animation ? [this._createSlider("speed", 0.5, "s")] : []);
+  }
+
+  // Next to a built-in icon, as at the top of a display
+  _showPreview() {
+    const icon = createIcon(this._draft.icon || "mdi:emoticon-outline");
+    this._preview.replaceChildren(createIcon("mdi:microphone-off"), icon);
+    styleIcon(icon, this._draft);
+  }
+
+  _showTap() {
+    const draft = this._draft;
+    // The code with the mistake is no longer shown
+    this._codeError = undefined;
+    const parts = {
+      // A view is kept by its name, so that it works on the dashboard of any satellite
+      view: () => {
+        const path = draft.view && !draft.view.startsWith("/") ? `${DASHBOARD_PATH}/${draft.view}` : draft.view;
+        const prefix = `${DASHBOARD_PATH}/`;
+        return [this._createSelector("icon_view", { navigation: {} }, path, (value) => (draft.view = value.startsWith(prefix) ? value.slice(prefix.length) : value))];
+      },
+      entity: () => [
+        this._createSelector("icon_entity", { entity: { domain: ICON_ENTITY_DOMAINS } }, draft.entity_id, (value) => (draft.entity_id = value)),
+        this._createSelector("icon_off", { icon: {} }, draft.icon_off, (value) => (draft.icon_off = value)),
+      ],
+      voice: () => [
+        this._createInput("icon_command", draft, "command", "icon_command_example"),
+        this._createToggle("icon_speak", "icon_speak_hint", draft.speak, (value) => (draft.speak = value)),
+      ],
+      action: () => this._createAction(),
+    }[draft.tap]?.() ?? [];
+    this._replace(this._tapBox, parts);
+  }
+
+  _changed() {
+    this._showPreview();
+    this._updateStatus();
+  }
+
+  _updateStatus(text = this._codeError, failed = Boolean(this._codeError)) {
+    this._status.textContent = text ?? this._text(this.isDirty ? "unsaved" : "no_changes");
+    this._status.classList.toggle("failed", failed);
+    this._saveButton.disabled = !this.isDirty || Boolean(this._codeError) || Boolean(this._isSending);
+  }
+
+  _findMistake() {
+    const { name, icon, color, background, border_color: borderColor, css, tap, view, entity_id: entityId, icon_off: iconOff, command, tap_action: action } = this._draft;
+    if (!name.trim()) return "icon_need_name";
+    if (/[:|[\]]/.test(name)) return "icon_wrong_name";
+    if (!icon) return "alert_need_icon";
+    if ([icon, tap === "entity" && iconOff].some((value) => value && !/^mdi:[a-z0-9-]+$/.test(value))) return "icon_need_mdi";
+    if ([color, background, borderColor].some((value) => value && !/^(#[0-9a-f]{3,8}|[a-z][a-z-]*)$/i.test(value))) return "icon_wrong_color";
+    if (readCss(css).some(([key, value]) => !CSS.supports(key, value))) return "icon_wrong_css";
+    if (tap === "view" && !/^[^|\s]+$/.test(view.trim())) return "icon_need_view";
+    if (tap === "entity" && !entityId) return "icon_need_entity";
+    if (tap === "voice" && !command.trim()) return "icon_need_command";
+    if (tap === "action" && !action.action) return "icon_need_action";
+    return undefined;
+  }
+
+  async _save() {
+    const mistake = this._findMistake();
+    if (mistake) this._updateStatus(this._text(mistake), true);
+    else if (await this._send("save", { icon: this._draft })) this._close(this._text("saved"));
+  }
+
+  async _send(command, data) {
+    this._isSending = true;
+    this._updateStatus(this._text("saving"));
+    try {
+      await this._call(command, data);
+      this._isSending = false;
+      // The names are suggested in the settings of the satellites
+      await this._panel._load();
+      return true;
+    } catch (err) {
+      console.error("View Assist status icons:", err);
+      this._isSending = false;
+      const key = { name_taken: "icon_name_taken", invalid_action: "icon_invalid_action" }[err.code] ?? "save_failed";
+      this._updateStatus(this._text(key, { reason: err.message }), true);
+      return false;
+    }
+  }
+}
+
 class ViewAssistSettingsPanel extends HTMLElement {
   constructor() {
     super();
@@ -3395,9 +5106,12 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._page = "welcome";
     this._intents = new IntentsPage(this);
     this._mirror = new MirrorPage(this);
+    this._add = new AddSatellitePage(this);
     this._plugins = new PluginsPage(this);
+    this._alerts = new AlertsPage(this);
+    this._statusIcons = new StatusIconsPage(this);
     this._beforeUnload = (event) => {
-      if (this._isDirty() || this._intents.isDirty || this._plugins.isDirty) event.preventDefault();
+      if (this._isDirty() || this._intents.isDirty || this._plugins.isDirty || this._alerts.isDirty || this._statusIcons.isDirty) event.preventDefault();
     };
   }
 
@@ -3425,8 +5139,8 @@ class ViewAssistSettingsPanel extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener("beforeunload", this._beforeUnload);
     clearInterval(this._statusTimer);
-    // The mirror is left as a list, for when the panel is shown again
-    if (this._page === "mirror" && this._nav) this._render();
+    // The mirror is left as a list, for when the panel is shown again, and a setup is cancelled
+    if (["mirror", "add"].includes(this._page) && this._nav) this._render();
   }
 
   _text(key, values) {
@@ -3437,6 +5151,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._renderShell();
     try {
       await Promise.all([
+        this._hass.loadBackendTranslation("config", DOMAIN),
         this._hass.loadBackendTranslation("options", DOMAIN),
         this._hass.loadBackendTranslation("selector", DOMAIN),
         // The action picker has its texts with the settings pages of Home Assistant
@@ -3523,7 +5238,10 @@ class ViewAssistSettingsPanel extends HTMLElement {
       this._selectors = [];
       if (this._page === "welcome") this._renderWelcome(main);
       else if (this._page === "plugins") this._plugins.render(main);
+      else if (this._page === "alerts") this._alerts.render(main);
+      else if (this._page === "icons") this._statusIcons.render(main);
       else if (this._page === "mirror") this._mirror.render(main);
+      else if (this._page === "add") this._add.render(main);
       else this._intents.render(main);
       this._body.replaceChildren(this._nav, main);
       return;
@@ -3578,7 +5296,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     });
     const columns = create("div", "columns");
     columns.append(
-      this._createSection("add_satellite", "welcome_add", this._createButton(this._text("add_satellite"), () => this._addSatellite())),
+      this._createSection("add_satellite", "welcome_add", this._createButton(this._text("add_satellite"), () => this._openPage("add"))),
       this._createSection("plugins", "welcome_plugins", this._createButton(this._text("plugins_open"), () => this._openPage("plugins")))
     );
     const about = create("div", "about mockup");
@@ -3810,10 +5528,12 @@ class ViewAssistSettingsPanel extends HTMLElement {
 
   _openPage(page) {
     this._page = page;
-    const isAsking = page === "plugins" && this._plugins.isDirty;
-    if (page === "plugins" && !isAsking) this._plugins.forget();
+    // These keep an unsaved draft
+    const editor = { plugins: this._plugins, alerts: this._alerts, icons: this._statusIcons }[page];
+    const isAsking = editor?.isDirty;
+    if (!isAsking) editor?.forget();
     this._render();
-    if (isAsking) this._plugins.leave();
+    if (isAsking) editor.leave();
   }
 
   _openEntry(entry) {
@@ -3824,8 +5544,18 @@ class ViewAssistSettingsPanel extends HTMLElement {
     this._render();
   }
 
-  _addSatellite() {
-    navigate(`/config/integrations/integration/${DOMAIN}`);
+  // Shows a satellite that was just added, unless another page was opened meanwhile
+  async _showAdded(entryId, isOpen) {
+    try {
+      await this._load();
+    } catch (err) {
+      console.error("View Assist settings:", err);
+      if (isOpen) this._renderNotice(this._text("load_failed"), true);
+      return;
+    }
+    const entry = this._entries.find((item) => item.entry_id === entryId);
+    if (isOpen && entry) this._openEntry(entry);
+    else this._renderNav();
   }
 
   _title(entry) {
@@ -3857,9 +5587,12 @@ class ViewAssistSettingsPanel extends HTMLElement {
     ];
     const add = create("button");
     add.append(createIcon("mdi:plus"), create("span", "", this._text("add_satellite")));
-    add.addEventListener("click", () => this._addSatellite());
-    const [welcome, ...voicePages] = [
+    add.setAttribute("aria-pressed", this._page === "add");
+    add.addEventListener("click", () => this._openPage("add"));
+    const [welcome, alerts, icons, ...voicePages] = [
       ["welcome", "mdi:home-outline", this._text("welcome")],
+      ["alerts", "mdi:bell-outline", this._text("alerts")],
+      ["icons", "mdi:emoticon-outline", this._text("icons")],
       ["enabled", "mdi:toggle-switch-outline", this._text("intents")],
       ["plugins", "mdi:puzzle-outline", this._text("plugins")],
     ].map(([page, icon, text]) => {
@@ -3872,7 +5605,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     });
     const separator = (key) => create("div", "separator", this._text(key));
     this._nav.replaceChildren(
-      welcome, separator("device_settings"), ...buttons, add, separator("voice_settings"), ...voicePages
+      welcome, separator("device_settings"), ...buttons, add, separator("voice_settings"), ...voicePages, separator("utilities"), alerts, icons
     );
   }
 
@@ -3880,7 +5613,57 @@ class ViewAssistSettingsPanel extends HTMLElement {
     const isVoice = entry.preview === "voice";
     const preview = create("div", isVoice ? "preview" : "preview mockup");
     preview.append(isVoice ? this._createFigure(entry) : this._createLiveScreen(entry, 0.5), this._createState(entry));
+    preview.append(this._createRemove(entry));
     return preview;
+  }
+
+  // Removes a satellite that is disconnected, after a question
+  _createRemove(entry) {
+    const box = create("div", "remove");
+    const showLink = () => {
+      const link = create("button", "link", this._text("device_remove"));
+      link.addEventListener("click", ask);
+      box.replaceChildren(link);
+      return link;
+    };
+    const ask = () => {
+      const failed = create("div", "failed");
+      failed.setAttribute("role", "alert");
+      const cancel = create("button", "", this._text("cancel"));
+      cancel.addEventListener("click", () => showLink().focus());
+      const confirm = create("button", "primary", this._text("remove"));
+      confirm.addEventListener("click", async () => {
+        cancel.disabled = confirm.disabled = true;
+        failed.textContent = "";
+        try {
+          await this._hass.callApi("DELETE", `config/config_entries/entry/${entry.entry_id}`);
+        } catch (err) {
+          console.error("View Assist remove:", err);
+          failed.textContent = this._text("device_remove_failed");
+          cancel.disabled = confirm.disabled = false;
+          return;
+        }
+        delete this._drafts[entry.entry_id];
+        this._entries = this._entries.filter((item) => item !== entry);
+        // Another page may have been opened while it was removed
+        if (this._entryId !== entry.entry_id) {
+          this._renderNav();
+          return;
+        }
+        this._entryId = this._entries[0]?.entry_id;
+        if (this._page) this._renderNav();
+        else this._openPage("welcome");
+      });
+      const actions = create("div");
+      actions.append(cancel, confirm);
+      box.replaceChildren(create("div", "", this._text("device_remove_ask", { name: entry.title })), actions, failed);
+      cancel.focus();
+    };
+    this._watch(entry, () => {
+      if (entry.status.state === "disconnected") showLink();
+      else box.replaceChildren();
+    });
+    return box;
   }
 
   _renderField(entry, field) {

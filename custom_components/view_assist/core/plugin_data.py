@@ -9,7 +9,8 @@ from time import monotonic
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from aiohttp import ClientTimeout
+from aiohttp import ClientResponse, ClientSession, ClientTimeout
+from yarl import URL
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
@@ -24,6 +25,8 @@ FETCH_TIMEOUT = ClientTimeout(total=8)
 ENTITY_LOCKS = f"{DOMAIN}_plugin_entity_locks"
 ACTION_TIMEOUT = 15
 MAX_SIZE = 5 * 1024 * 1024
+REDIRECTS = (301, 302, 303, 307, 308)
+MAX_REDIRECTS = 3
 
 # What RSS and Atom call their entries, which are a list even if there is only one
 FEED_ENTRIES = ("item", "entry")
@@ -178,22 +181,54 @@ class _WebsiteData:
         return self.time is not None and monotonic() < self.time + keep_seconds
 
 
-async def async_get_data(hass: HomeAssistant, url: str, keep_seconds: int) -> Any:
-    """Return a website's data, reusing a recent copy so it is not hammered."""
-    cache: dict[str, _WebsiteData] = hass.data.setdefault(DATA_CACHE, {})
+async def _async_open(
+    session: ClientSession, url: str, headers: dict[str, str] | None
+) -> ClientResponse:
+    """Ask a website, without taking what the user filled in to another one."""
+    if headers is None:
+        return await session.get(url, timeout=FETCH_TIMEOUT)
+    target = URL(url)
+    for _ in range(MAX_REDIRECTS + 1):
+        result = await session.get(
+            target, headers=headers, timeout=FETCH_TIMEOUT, allow_redirects=False
+        )
+        if result.status not in REDIRECTS:
+            return result
+        result.release()
+        old, target = target, target.join(URL(result.headers.get("Location", "")))
+        is_upgrade = (old.scheme, target.scheme) == ("http", "https")
+        if old.host != target.host or not (
+            is_upgrade or old.origin() == target.origin()
+        ):
+            raise ValueError(f"The website sends you on to {target.host}")
+    raise ValueError("The website keeps sending you on")
+
+
+async def async_get_data(
+    hass: HomeAssistant,
+    url: str,
+    keep_seconds: int,
+    headers: dict[str, str] | None = None,
+) -> Any:
+    """Return a website's data, reusing a recent copy so it is not hammered.
+
+    Headers are given, even if empty, when the user filled in a part of the request.
+    """
+    cache: dict[Any, _WebsiteData] = hass.data.setdefault(DATA_CACHE, {})
+    request = (url, *sorted((headers or {}).items()))
     for key, entry in list(cache.items()):
         if (
-            key != url
+            key != request
             and not entry.lock.locked()
             and not entry.is_recent(entry.keep_seconds)
         ):
             del cache[key]
-    entry = cache.setdefault(url, _WebsiteData())
+    entry = cache.setdefault(request, _WebsiteData())
     async with entry.lock:
         if entry.is_recent(keep_seconds):
             return entry.data
         session = async_get_clientsession(hass)
-        async with session.get(url, timeout=FETCH_TIMEOUT) as result:
+        async with await _async_open(session, url, headers) as result:
             result.raise_for_status()
             content = bytearray()
             async for chunk in result.content.iter_chunked(65536):

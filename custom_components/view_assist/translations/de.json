@@ -221,6 +221,7 @@
           "mic_type": "Die Integration für Mikrofoneingabe",
           "mode": "Standardmodus",
           "view_timeout": "Ansichts-Timeout",
+          "camera_timeout": "Kamera-Timeout",
           "do_not_disturb": "Nicht stören beim Start aktivieren",
           "use_announce": "Ankündigungen auf diesem Gerät deaktivieren",
           "micunmute": "Mikrofon bei HA-Start/-Neustart aktivieren",
@@ -231,6 +232,7 @@
         "data_description": {
           "mode": "Der Standardmodus für dieses Satellitengerät",
           "view_timeout": "Der Standard-Timeout-Wert für dieses Satellitengerät in Sekunden, bevor zur Standardansicht zurückgekehrt wird",
+          "camera_timeout": "Zeit in Sekunden, bevor eine per Sprachbefehl angezeigte Kamera zur Standardansicht zurückkehrt (0 = bleibt bis zum Abbrechen)",
           "do_not_disturb": "Standardzustand für den Nicht-stören-Modus beim HA-Neustart",
           "use_announce": "Einige Mediaplayer-Geräte, wie BrowserMod, können die Home Assistant-Ankündigungsfunktion nicht verwenden, während Medien abgespielt werden. Diese Option ermöglicht das Ausschalten von Ankündigungsnachrichten bei Problemen. Standard ist aktiviert.",
           "micunmute": "Hilfreich für Stream Assist-Geräte",

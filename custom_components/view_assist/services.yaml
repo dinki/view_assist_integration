@@ -368,7 +368,7 @@ add_status_item:
             - sensor
     status_item:
       name: "Status Item(s)"
-      description: "The status item(s) to add. Can be a single item or a list of items. Each item can be a system item name like 'weather' or a custom action format like 'view:weather|cloud'"
+      description: "The status item(s) to add. Can be a single item or a list of items. Each item can be a system item name like 'weather', the name of an icon from View Assist Settings > Status and launch icons, or a custom action format like 'view:weather|cloud'"
       required: true
       selector:
         object:
@@ -464,3 +464,144 @@ intercom_start:
 intercom_stop:
   name: "End the drop in"
   description: "End the drop in that is active, if there is one"
+show_alert:
+  name: "Show an alert"
+  description: "Show a screen or status icon, and optionally speak, on one or more View Assist satellites. Choose entities or a device group, not both."
+  fields:
+    name:
+      name: "Alert name"
+      description: "Your own name for this alert. Use the same name to replace it or clear it."
+      example: "Doorbell"
+      required: true
+      selector:
+        text:
+    entity_id:
+      name: "Entities"
+      description: "The View Assist entities to show the alert on"
+      required: false
+      selector:
+        entity:
+          multiple: true
+          integration: view_assist
+          domain:
+            - sensor
+    device_group:
+      name: "Device group"
+      description: "Show the alert on a group of devices instead of chosen entities"
+      required: false
+      selector:
+        select:
+          options:
+            - label: "All devices"
+              value: "all"
+            - label: "Devices with a display"
+              value: "display"
+            - label: "Audio only devices"
+              value: "audio_only"
+    header:
+      name: "Header"
+      description: "The heading on the alert screen"
+      example: "Washer"
+      required: false
+      selector:
+        text:
+    line1:
+      name: "Line 1"
+      description: "The first line on the alert screen"
+      example: "Washing complete"
+      required: false
+      selector:
+        text:
+    line2:
+      name: "Line 2"
+      description: "The second line on the alert screen"
+      required: false
+      selector:
+        text:
+    icon:
+      name: "Icon"
+      description: "The large icon on the alert screen"
+      example: "mdi:washing-machine"
+      required: false
+      selector:
+        icon:
+    cameras:
+      name: "Cameras"
+      description: "Show these cameras instead of the alert screen"
+      required: false
+      selector:
+        entity:
+          multiple: true
+          domain:
+            - camera
+    status_icon:
+      name: "Status icon"
+      description: "A small icon that stays until the alert is cleared. Tapping it opens the alert's screen."
+      example: "mdi:washing-machine"
+      required: false
+      selector:
+        icon:
+    speech:
+      name: "Speech"
+      description: "What to say. Not spoken on satellites that are on do not disturb."
+      example: "The washer is done"
+      required: false
+      selector:
+        text:
+    timeout:
+      name: "Timeout"
+      description: "Seconds until the screen returns to normal. Leave empty for the satellite's own view timeout."
+      required: false
+      selector:
+        number:
+          min: 5
+          max: 3600
+          unit_of_measurement: seconds
+    wake_screen:
+      name: "Wake the screen"
+      description: "Turn the screen on if it is off. Not done on satellites that are on do not disturb."
+      required: false
+      default: true
+      selector:
+        boolean:
+    urgent:
+      name: "Urgent"
+      description: "Show it even over a ringing timer or a call. Other alerts wait until that is over."
+      required: false
+      default: false
+      selector:
+        boolean:
+    view:
+      name: "View"
+      description: "Another view to open, by its name or full path"
+      example: "info"
+      required: false
+      selector:
+        text:
+    variables:
+      name: "Variables"
+      description: "Extra values for the view, as in the Set state action"
+      required: false
+      selector:
+        object:
+clear_alert:
+  name: "Clear an alert"
+  description: "Remove an alert's status icon, and close its screen if it is still showing"
+  fields:
+    name:
+      name: "Alert name"
+      description: "The name that was used to show the alert"
+      example: "Doorbell"
+      required: true
+      selector:
+        text:
+    entity_id:
+      name: "Entities"
+      description: "Only clear it on these. Leave empty to clear it everywhere."
+      required: false
+      selector:
+        entity:
+          multiple: true
+          integration: view_assist
+          domain:
+            - sensor

@@ -111,16 +111,16 @@ class DisplayManager(DeviceModule):
                 ):
                     continue
 
-                timeout = (
-                    sm.current_activity_timeout
-                    if sm.mode != VAMode.CYCLE
-                    else self._cycle_interval
-                )
+                camera_timeout = self._get_camera_timeout(sm)
+                if sm.mode == VAMode.CYCLE:
+                    timeout = self._cycle_interval
+                else:
+                    timeout = camera_timeout or sm.current_activity_timeout
 
-                timed_out = sm.force_activity_timeout_flag or (
-                    sm.last_activity
-                    and dt_util.now() - sm.last_activity > timedelta(seconds=timeout)
+                inactive = sm.last_activity and (
+                    dt_util.now() - sm.last_activity > timedelta(seconds=timeout)
                 )
+                timed_out = sm.force_activity_timeout_flag or inactive
                 if not timed_out:
                     self._inactivity_nav_attempts = 0
                     continue
@@ -135,6 +135,11 @@ class DisplayManager(DeviceModule):
                     continue
 
                 sm.force_activity_timeout_flag = False
+                if camera_timeout and inactive:
+                    # Setting the mode to normal also turns night mode off
+                    night_mode = sm.night_mode
+                    sm.mode = VAMode.NORMAL
+                    sm.night_mode = night_mode
                 view = self._choose_inactivity_view(sm)
 
                 if view and sm.current_path != view:
@@ -145,6 +150,16 @@ class DisplayManager(DeviceModule):
                     sm.clear_view_data()
                 else:
                     self._inactivity_nav_attempts = 0
+
+    def _get_camera_timeout(self, sm: StatusManager) -> int:
+        """Return the seconds the camera view stays, or 0 if it does not time out."""
+        if (
+            sm.mode != VAMode.CAMERA
+            or sm.hold
+            or sm.current_path != sm.config.dashboard.camera
+        ):
+            return 0
+        return sm.config.default.camera_timeout
 
     def _choose_inactivity_view(self, sm: StatusManager) -> str | None:
         """Handle navigation when inactivity timeout occurs."""

@@ -42,6 +42,7 @@ from homeassistant.util import slugify
 from .assets import AssetClass, AssetsManager
 from .assets.plugins import REQUIRED_PLUGINS, PluginManager, RepositoryManager
 from .const import (
+    BUILT_IN_STATUS_ICONS,
     CONF_ATTRACT_ENABLED,
     CONF_ATTRACT_END_TIME,
     CONF_ATTRACT_IDLE_MINUTES,
@@ -56,6 +57,7 @@ from .const import (
     CONF_BACKGROUND,
     CONF_BACKGROUND_MODE,
     CONF_BACKGROUND_SETTINGS,
+    CONF_CAMERA_TIMEOUT,
     CONF_CARD_MENU,
     CONF_CLOCK_STYLE,
     CONF_CYCLE_VIEWS,
@@ -345,6 +347,7 @@ async def get_dashboard_options_schema(
         vol.Optional(CONF_IMMICH_ALBUM_NAME): str,
     }
 
+    icons = hass.data.get(DOMAIN, {}).get("StatusIconsManager")
     MENU_STATUS_SETTINGS = {  # noqa: N806
         vol.Optional(CONF_STATUS_ICON_SIZE): SelectSelector(
             SelectSelectorConfig(
@@ -356,7 +359,7 @@ async def get_dashboard_options_schema(
         vol.Optional(CONF_STATUS_ICONS): SelectSelector(
             SelectSelectorConfig(
                 translation_key="status_icons_selector",
-                options=[],
+                options=[*BUILT_IN_STATUS_ICONS, *(icons.names if icons else [])],
                 mode=SelectSelectorMode.LIST,
                 multiple=True,
                 custom_value=True,
@@ -481,6 +484,15 @@ DEFAULT_OPTIONS_SCHEMA = vol.Schema(
         vol.Optional(CONF_MODE): str,
         vol.Optional(CONF_VIEW_TIMEOUT): NumberSelector(
             NumberSelectorConfig(min=5, max=999, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Optional(CONF_CAMERA_TIMEOUT): NumberSelector(
+            NumberSelectorConfig(
+                min=0,
+                max=3600,
+                step=1,
+                mode=NumberSelectorMode.BOX,
+                unit_of_measurement="seconds",
+            )
         ),
         vol.Optional(CONF_DO_NOT_DISTURB): SelectSelector(
             SelectSelectorConfig(

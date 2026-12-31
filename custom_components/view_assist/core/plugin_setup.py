@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from ..const import DASHBOARD_NAME  # noqa: TID252
+from .plugin_keys import get_plugin_keys, get_setting_needs
 from .plugin_words import async_look_up_missing
 from .plugins import ViewAssistPlugin, get_plugins_root, load_plugins, write_state
 
@@ -86,6 +87,7 @@ async def async_get_needs(
 ) -> list[dict[str, Any]]:
     """Return what a plugin needs, and if that is there."""
     needs = await async_get_required(hass, plugin.requirements)
+    needs += get_setting_needs(plugin)
     if not plugin.url:
         # The one the author used may not exist in this home
         is_there = bool(plugin.entity) and (
@@ -122,7 +124,9 @@ async def async_load_plugins(
     plugins, errors = await hass.async_add_executor_job(
         load_plugins, get_plugins_root(hass), hass.config.language
     )
+    keys = get_plugin_keys(hass)
     for plugin in plugins:
+        await keys.async_apply(plugin)
         plugin.needs = await async_get_needs(hass, plugin)
     return plugins, errors
 

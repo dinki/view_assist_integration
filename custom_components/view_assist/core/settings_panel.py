@@ -69,6 +69,7 @@ from .intents import IntentFeature, IntentsManager
 from .javascript import JS_URL
 from .plugin_data import async_get_data
 from .plugin_entries import find_lists, pick_entry
+from .plugin_keys import describe_setting, get_plugin_keys
 from .plugin_pictures import use_downloaded_pictures
 from .plugin_setup import (
     async_get_dashboard_view,
@@ -899,21 +900,15 @@ async def _get_plugin(hass: HomeAssistant, name: str) -> ViewAssistPlugin:
 
 def _describe_plugin(plugin: ViewAssistPlugin) -> dict[str, Any]:
     """Return a plugin as the panel needs it."""
-    labels = plugin.text.get("settings") or {}
-    settings = []
-    for key, option in plugin.setting_options.items():
-        label = labels.get(key) or key
-        if not isinstance(label, dict):
-            label = {"name": label}
-        settings.append(
-            {
-                "key": key,
-                "name": label.get("name", key),
-                "description": label.get("description", ""),
-                "selector": option["selector"],
-                "default": option["default"],
-            }
-        )
+    settings = [
+        {
+            "key": key,
+            **describe_setting(plugin, key),
+            "selector": option["selector"],
+            "default": option["default"],
+        }
+        for key, option in plugin.setting_options.items()
+    ]
     return {
         "name": plugin.name,
         "display_name": plugin.text.get("name") or plugin.name,
@@ -1049,6 +1044,7 @@ async def handle_save_plugin(
         await hass.async_add_executor_job(
             save_plugin, get_plugins_root(hass), plugin, hass.config.language
         )
+        await get_plugin_keys(hass).async_save(plugin)
         await _refresh_plugins(hass)
     connection.send_result(msg["id"])
 
@@ -1126,6 +1122,7 @@ async def handle_copy_plugin(
         except PluginEditError as err:
             _send_plugin_error(connection, msg, err)
             return
+        await get_plugin_keys(hass).async_save(replace(draft, name=msg["new_name"]))
         # Both would otherwise answer to the same words
         await hass.async_add_executor_job(
             save_plugin, root, replace(original, enabled=False), hass.config.language
@@ -1177,6 +1174,7 @@ async def handle_create_plugin(
         await hass.async_add_executor_job(
             save_new_plugin, root, plugin, hass.config.language
         )
+        await get_plugin_keys(hass).async_save(plugin)
         await _refresh_plugins(hass)
     connection.send_result(msg["id"])
 
@@ -1223,6 +1221,7 @@ async def handle_reset_plugin(
         await hass.async_add_executor_job(
             delete_plugin if plugin.is_own else restore_plugin, plugin
         )
+        await get_plugin_keys(hass).async_delete(plugin.name)
         await _refresh_plugins(hass)
     connection.send_result(msg["id"])
 
@@ -1334,6 +1333,7 @@ async def handle_uninstall_plugin(
         if plugin.own_view:
             await async_remove_view(hass, plugin)
         await hass.async_add_executor_job(delete_plugin, plugin)
+        await get_plugin_keys(hass).async_delete(plugin.name)
         await _refresh_plugins(hass)
     connection.send_result(msg["id"])
 

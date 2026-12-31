@@ -31,6 +31,7 @@ GITHUB_TOKEN_FILE = "github.token"
 DASHBOARD_VIEWS_GITHUB_PATH = "View Assist dashboard and views"
 BLUEPRINT_GITHUB_PATH = "View_Assist_custom_sentences"
 PLUGINS_GITHUB_PATH = "View_Assist_plugins"
+ALERTS_GITHUB_PATH = "View_Assist_alerts"
 VIEWS_DIR = "views"
 COMMUNITY_VIEWS_DIR = "community_contributions"
 DASHBOARD_DIR = "dashboard"
@@ -59,7 +60,7 @@ JSMODULES = [
     {
         "name": "View Assist Helper",
         "filename": "view_assist.js",
-        "version": "1.0.32-rc22",
+        "version": "1.0.32-rc25",
     },
     {
         "name": "View Assist Card",
@@ -69,7 +70,7 @@ JSMODULES = [
 ]
 SETTINGS_PANEL_URL = "view-assist-settings"
 SETTINGS_PANEL_FILENAME = "settings_panel.js"
-SETTINGS_PANEL_VERSION = "0.29.0"
+SETTINGS_PANEL_VERSION = "0.38.2"
 
 # mins between checks for updated versions of dashboard and views
 VERSION_CHECK_INTERVAL = 120
@@ -203,6 +204,21 @@ CONF_ASSIST_PROMPT = "assist_prompt"
 CONF_STATUS_ICON_SIZE = "status_icons_size"
 CONF_FONT_STYLE = "font_style"
 CONF_STATUS_ICONS = "status_icons"
+# The icons that the display knows by name, in view_assist_card.js
+BUILT_IN_STATUS_ICONS = {
+    "home": "mdi:home",
+    "weather": "mdi:weather-sunny",
+    "camera": "mdi:cctv",
+    "music": "mdi:music",
+    "wake": "mdi:button-pointer",
+    "mic": "mdi:microphone-off",
+    "mediaplayer": "mdi:volume-off",
+    "dnd": "mdi:minus-circle",
+    "hold": "mdi:hand-back-left",
+    "cycle": "mdi:sync",
+}
+# A tap on an icon that the display can not handle goes to this path and the icon's id
+STATUS_ICON_TAP_PATH = "/view_assist_icon/"
 CONF_MENU = "menu"
 CONF_MENU_CONFIG = "menu_config"
 CONF_MENU_INCLUDE_MASTER = "menu_include_master"
@@ -236,6 +252,7 @@ CONF_ATTRACT_ITEMS = "items"
 
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_VIEW_TIMEOUT = "view_timeout"
+CONF_CAMERA_TIMEOUT = "camera_timeout"
 CONF_DO_NOT_DISTURB = "do_not_disturb"
 CONF_USE_ANNOUNCE = "use_announce"
 CONF_MIC_UNMUTE = "micunmute"
@@ -313,6 +330,7 @@ DEFAULT_VALUES = {
     CONF_WEATHER_ENTITY: "weather.home",
     CONF_MODE: VAMode.NORMAL,
     CONF_VIEW_TIMEOUT: 20,
+    CONF_CAMERA_TIMEOUT: 0,
     CONF_DO_NOT_DISTURB: "off",
     CONF_USE_ANNOUNCE: "off",
     CONF_MIC_UNMUTE: "off",
