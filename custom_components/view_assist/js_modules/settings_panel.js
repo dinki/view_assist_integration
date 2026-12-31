@@ -125,7 +125,11 @@ const STYLES = `
   .bezel .cover:hover { background: none; box-shadow: 0 0 0 0.2em var(--primary-color); }
   .device .line { margin: 0.5em 0 0; }
   .device .name { font-size: 1.1em; font-weight: 500; overflow-wrap: anywhere; }
-  .device .link { padding: 0.3em 0.5em; color: var(--primary-color); }
+  .remove { max-width: 32em; text-align: center; }
+  .remove .primary { margin-left: 0.6em; }
+  .remove > div + div { margin-top: 0.6em; }
+  .remove .failed { color: var(--error-color); }
+  .device .link, .preview .link { padding: 0.3em 0.5em; color: var(--primary-color); }
   .about .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 1.6em; padding: 1.4em 0; border-top: thin solid var(--divider-color); }
   .about .columns p { margin: 0.4em 0 1em; color: var(--secondary-text-color); }
   .about .links { display: flex; flex-wrap: wrap; gap: 0.6em; }
@@ -5434,7 +5438,57 @@ class ViewAssistSettingsPanel extends HTMLElement {
     const isVoice = entry.preview === "voice";
     const preview = create("div", isVoice ? "preview" : "preview mockup");
     preview.append(isVoice ? this._createFigure(entry) : this._createLiveScreen(entry, 0.5), this._createState(entry));
+    preview.append(this._createRemove(entry));
     return preview;
+  }
+
+  // Removes a satellite that is disconnected, after a question
+  _createRemove(entry) {
+    const box = create("div", "remove");
+    const showLink = () => {
+      const link = create("button", "link", this._text("device_remove"));
+      link.addEventListener("click", ask);
+      box.replaceChildren(link);
+      return link;
+    };
+    const ask = () => {
+      const failed = create("div", "failed");
+      failed.setAttribute("role", "alert");
+      const cancel = create("button", "", this._text("cancel"));
+      cancel.addEventListener("click", () => showLink().focus());
+      const confirm = create("button", "primary", this._text("remove"));
+      confirm.addEventListener("click", async () => {
+        cancel.disabled = confirm.disabled = true;
+        failed.textContent = "";
+        try {
+          await this._hass.callApi("DELETE", `config/config_entries/entry/${entry.entry_id}`);
+        } catch (err) {
+          console.error("View Assist remove:", err);
+          failed.textContent = this._text("device_remove_failed");
+          cancel.disabled = confirm.disabled = false;
+          return;
+        }
+        delete this._drafts[entry.entry_id];
+        this._entries = this._entries.filter((item) => item !== entry);
+        // Another page may have been opened while it was removed
+        if (this._entryId !== entry.entry_id) {
+          this._renderNav();
+          return;
+        }
+        this._entryId = this._entries[0]?.entry_id;
+        if (this._page) this._renderNav();
+        else this._openPage("welcome");
+      });
+      const actions = create("div");
+      actions.append(cancel, confirm);
+      box.replaceChildren(create("div", "", this._text("device_remove_ask", { name: entry.title })), actions, failed);
+      cancel.focus();
+    };
+    this._watch(entry, () => {
+      if (entry.status.state === "disconnected") showLink();
+      else box.replaceChildren();
+    });
+    return box;
   }
 
   _renderField(entry, field) {
