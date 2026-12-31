@@ -7,9 +7,14 @@ import voluptuous as vol
 
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv, selector
-from homeassistant.helpers.dispatcher import async_dispatcher_send, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ..const import ATTR_DEVICE, DEVICES, DOMAIN  # noqa: TID252
+from ..const import (  # noqa: TID252
+    ATTR_DEVICE,
+    DEVICES,
+    DOMAIN,
+    STATUS_ICON_TAP_PATH,
+)
 from ..helpers import get_config_entry_by_entity_id  # noqa: TID252
 from ..typed import (  # noqa: TID252
     DISPLAY_DEVICE_TYPES,
@@ -178,13 +183,20 @@ class NavigationManagerServices:
         """Unregister services."""
         self._hass.services.async_remove(DOMAIN, "navigate")
 
-    @callback
-    def _handle_navigate(self, call: ServiceCall):
+    async def _handle_navigate(self, call: ServiceCall):
         """Handle a navigate to view call."""
 
         entity_id = call.data.get(ATTR_DEVICE)
         path = call.data.get(ATTR_PATH)
         timeout = call.data.get(ATTR_REVERT_TIMEOUT)
+
+        # A tap on a status icon that does not open a view
+        if path and path.startswith(STATUS_ICON_TAP_PATH):
+            entry = get_config_entry_by_entity_id(self._hass, entity_id)
+            icons = self._hass.data[DOMAIN].get("StatusIconsManager")
+            if entry and icons:
+                await icons.async_tap(entry, path.removeprefix(STATUS_ICON_TAP_PATH))
+            return
 
         # get config entry from entity id to allow access to browser_id parameter
         if navigation_manager := self._get_navigation_manager(entity_id):

@@ -57,6 +57,8 @@ PERSISTED_ATTRIBUTES = [
     "mode",
     "do_not_disturb",
     "extra_data",
+    "added_status_icons",
+    "added_menu_items",
 ]
 
 
@@ -92,6 +94,9 @@ class Status:
     last_intent: str | None = None
     status_icons: dict[str, Any] | None = None
     menu_items: dict[str, Any] | None = None
+    # Added by an action, so that they are kept over a restart
+    added_status_icons: list[str] | None = None
+    added_menu_items: list[str] | None = None
     menu_active: bool = False
     last_command: str | None = None
     last_response: str | None = None
@@ -300,6 +305,11 @@ class StatusManager(DeviceModule, Status):
             for attr in Status.__dict__
             if not attr.startswith("_")
         }
+        # The display only knows the built-in icons by name
+        if self.status_icons and (
+            icons := self._hass.data[DOMAIN].get("StatusIconsManager")
+        ):
+            output["status_icons"] = icons.resolve(self.status_icons)
         with contextlib.suppress(Exception):
             output["config"]["core"]["mic_device_id"] = get_device_id_from_entity_id(
                 self.hass, self.config.core.mic_device

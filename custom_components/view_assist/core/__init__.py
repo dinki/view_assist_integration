@@ -18,6 +18,7 @@ from ..const import DOMAIN  # noqa: TID252
 from ..helpers import get_integration_entries  # noqa: TID252
 from ..typed import VAConfigEntry  # noqa: TID252
 from .alarm_streamer import AlarmStreamer
+from .alerts import AlertsManager
 from .calendar import CalendarDialogManager
 from .conversation_monitor import ConversationMonitor
 from .http import HTTPManager
@@ -25,8 +26,10 @@ from .intents import IntentsManager
 from .intercom import IntercomManager
 from .javascript import JSModuleRegistration
 from .llm import LLMManager
+from .saved_alerts import SavedAlertsManager
 from .services import Services
 from .settings_panel import SettingsPanelManager
+from .status_icons import StatusIconsManager
 from .templates import TemplatesManager
 from .timers import TimerManager
 from .translator import Translator
@@ -44,6 +47,9 @@ LOAD_MODULES = [
     Services,
     TimerManager,
     AlarmStreamer,
+    AlertsManager,
+    SavedAlertsManager,
+    StatusIconsManager,
     WebsocketManager,
     IntentsManager,
     LLMManager,

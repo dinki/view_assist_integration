@@ -1,8 +1,9 @@
 import { mirror, reportMirror } from "./mirror.js?v=1.0.32-rc22";
+import { addAnimations, styleIcon } from "./status_icon.js?v=0.1.0";
 import { timerCards } from "./timers.js?v=1.0.30";
 import { volumePopup } from "./volume_popup.js?v=1.0.32-rc15";
 
-const version = "1.0.32-rc22"
+const version = "1.0.32-rc25"
 const TIMEOUT_ERROR = "SELECTTREE-TIMEOUT";
 
 const INITIAL_LOAD_OVERLAY_ID = "view-assist-initial-load-overlay";
@@ -418,6 +419,22 @@ class ViewAssistHelpers {
     }
   }
 }
+
+// The header of the card ignores how a status icon looks, which is at the end of
+// view:weather|cloud|{"color":"red"}, so that is set here each time that it is drawn
+customElements.whenDefined("va-card-header").then((header) => {
+  const updated = header.prototype.updated;
+  header.prototype.updated = function (changes) {
+    updated?.call(this, changes);
+    addAnimations(this.shadowRoot);
+    this.shadowRoot.querySelectorAll(".status-icon").forEach((icon) => {
+      const look = icon.dataset.item.split("|").slice(2).join("|");
+      if (look === (icon.vaLook ?? "")) return;
+      icon.vaLook = look;
+      styleIcon(icon, look ? JSON.parse(look) : {});
+    });
+  };
+});
 
 class ViewAssist {
   constructor() {

@@ -42,6 +42,7 @@ from homeassistant.util import slugify
 from .assets import AssetClass, AssetsManager
 from .assets.plugins import REQUIRED_PLUGINS, PluginManager, RepositoryManager
 from .const import (
+    BUILT_IN_STATUS_ICONS,
     CONF_ATTRACT_ENABLED,
     CONF_ATTRACT_END_TIME,
     CONF_ATTRACT_IDLE_MINUTES,
@@ -346,6 +347,7 @@ async def get_dashboard_options_schema(
         vol.Optional(CONF_IMMICH_ALBUM_NAME): str,
     }
 
+    icons = hass.data.get(DOMAIN, {}).get("StatusIconsManager")
     MENU_STATUS_SETTINGS = {  # noqa: N806
         vol.Optional(CONF_STATUS_ICON_SIZE): SelectSelector(
             SelectSelectorConfig(
@@ -357,7 +359,7 @@ async def get_dashboard_options_schema(
         vol.Optional(CONF_STATUS_ICONS): SelectSelector(
             SelectSelectorConfig(
                 translation_key="status_icons_selector",
-                options=[],
+                options=[*BUILT_IN_STATUS_ICONS, *(icons.names if icons else [])],
                 mode=SelectSelectorMode.LIST,
                 multiple=True,
                 custom_value=True,
