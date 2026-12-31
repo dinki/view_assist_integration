@@ -71,6 +71,8 @@ _TRIGGERS = vol.All(
     vol.Length(min=1),
 )
 _MESSAGE = {
+    # Any icon next to the text, which is not a status icon
+    vol.Optional("icon", default=""): _TEXT,
     vol.Optional("header", default=""): _TEXT,
     vol.Optional("line1", default=""): _TEXT,
     vol.Optional("line2", default=""): _TEXT,
@@ -151,21 +153,20 @@ def _get_trigger_config(
 
 
 def _upgrade(alert: dict[str, Any]) -> dict[str, Any]:
-    """Return a stored alert, which could have any icon before it had a status icon."""
-    if "keep_icon" not in alert:
-        return alert
-    alert = {**alert}
-    icon = alert.pop("icon")
-    uses_icon = alert.pop("keep_icon") or alert["kind"] == KIND_ICON
-    alert["status_icon"] = icon if uses_icon else ""
+    """Return a stored alert of an earlier version with the settings of this one."""
+    alert = {"icon": "", **alert}
     if alert["stop"]:
-        stop = {**alert["stop"], "remove_icon": alert["status_icon"]}
-        stop.pop("icon", None)
-        alert["stop"] = stop
+        alert["stop"] = {"icon": "", **alert["stop"]}
+    if "keep_icon" in alert:
+        # The status icon was the same as the icon of the message
+        uses_icon = alert.pop("keep_icon") or alert["kind"] == KIND_ICON
+        alert["status_icon"] = alert["icon"] if uses_icon else ""
+        if alert["stop"]:
+            alert["stop"]["remove_icon"] = alert["status_icon"]
     return alert
 
 
-def _get_show_data(alert: dict[str, Any], picture: str) -> dict[str, Any]:
+def _get_show_data(alert: dict[str, Any]) -> dict[str, Any]:
     """Return what the show action needs for the start of an alert."""
     kind = alert["kind"]
     data = {
@@ -180,8 +181,7 @@ def _get_show_data(alert: dict[str, Any], picture: str) -> dict[str, Any]:
     if kind == KIND_CAMERA:
         data["cameras"] = alert["cameras"]
     if kind == KIND_MESSAGE:
-        data |= {key: alert[key] for key in ("header", "line1", "line2")}
-        data["icon"] = picture
+        data |= {key: alert[key] for key in ("icon", "header", "line1", "line2")}
     return {key: value for key, value in data.items() if value != ""}
 
 
@@ -190,7 +190,7 @@ def _get_stop_data(alert: dict[str, Any]) -> dict[str, Any] | None:
     stop = alert["stop"]
     keys = ["speech"]
     if stop["show"]:
-        keys += ["header", "line1", "line2"]
+        keys += ["icon", "header", "line1", "line2"]
     data = {key: stop[key] for key in keys if stop[key]}
     if not data:
         return None
@@ -356,7 +356,7 @@ class SavedAlertsManager:
         """Show an alert, because one of its triggers fired."""
         if not await self._shown.async_show(
             self._get_entity_ids(alert),
-            SHOW_SCHEMA(_get_show_data(alert, self.get_picture(alert))),
+            SHOW_SCHEMA(_get_show_data(alert)),
         ):
             _LOGGER.warning("Alert %s was not shown on any satellite", alert["name"])
 
@@ -422,9 +422,7 @@ class SavedAlertsManager:
         await self._shown.async_clear(TEST_ALERT, close=False)
         shown = await self._shown.async_show(
             self._get_entity_ids(alert),
-            SHOW_SCHEMA(
-                _get_show_data({**alert, "name": TEST_ALERT}, self.get_picture(alert))
-            ),
+            SHOW_SCHEMA(_get_show_data({**alert, "name": TEST_ALERT})),
         )
 
         async def _clear(_now: Any) -> None:
@@ -471,7 +469,7 @@ class SavedAlertsManager:
         start["sequence"] = [
             {
                 "action": f"{DOMAIN}.show_alert",
-                "data": {**_get_show_data(alert, self.get_picture(alert)), **target},
+                "data": {**_get_show_data(alert), **target},
             }
         ]
         choices = [start]

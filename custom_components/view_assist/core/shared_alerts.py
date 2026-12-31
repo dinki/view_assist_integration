@@ -169,6 +169,8 @@ ENTRY_SCHEMA = vol.All(
                 vol.Required("kind"): vol.In(("message", "camera", "icon")),
                 vol.Optional("icon", default=""): _ICON,
                 vol.Optional("timeout", default=20): _TIMEOUT,
+                # The picture of the status icon, or that it is the same as the icon
+                vol.Optional("status_icon", default=""): _ICON,
                 vol.Optional("keep_icon", default=False): bool,
                 vol.Optional("wake_screen", default=False): bool,
                 vol.Optional("urgent", default=False): bool,
@@ -312,8 +314,8 @@ def create_entry(
     }
     look = {
         "kind": alert["kind"],
-        "icon": picture,
-        "keep_icon": bool(picture) and alert["kind"] != "icon",
+        "icon": {"message": alert["icon"], "icon": picture}.get(alert["kind"], ""),
+        "status_icon": picture,
         **{key: alert[key] for key in ("timeout", "wake_screen", "urgent")},
         "triggers": [
             _share_trigger(trigger, keys[trigger["entity_id"]])
@@ -326,6 +328,7 @@ def create_entry(
         text["stop"] = {key: stop[key] for key in shown}
         look["stop"] = {
             "show": stop["show"],
+            "icon": stop["icon"] if stop["show"] else "",
             "timeout": stop["timeout"],
             "triggers": [
                 _share_trigger(trigger, keys[trigger["entity_id"]])

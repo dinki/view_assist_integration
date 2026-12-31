@@ -4170,11 +4170,11 @@ const ALERT_FILE_SIZE = 64 * 1024;
 const ALERT_WAITS = [0, 60, 300, 600, 1800, 3600];
 const createAlertTrigger = () => ({ entity_id: "", from: "", to: "", for: 0 });
 const createAlertStop = () => ({
-  triggers: [createAlertTrigger()], show: false, remove_icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20,
+  triggers: [createAlertTrigger()], show: false, remove_icon: "", icon: "", header: "", line1: "", line2: "", speech: "", timeout: 20,
 });
 // What is in the code of an alert. The satellites are different in each home
 const createAlertCode = () => ({
-  name: "", triggers: [createAlertTrigger()], kind: "message", status_icon: "",
+  name: "", triggers: [createAlertTrigger()], kind: "message", status_icon: "", icon: "",
   header: "", line1: "", line2: "", cameras: [], speech: "", timeout: 20, wake_screen: false, urgent: false, stop: null,
 });
 
@@ -4365,13 +4365,11 @@ class AlertsPage {
   // A shared alert becomes a draft, whose devices are still to be chosen
   _openSetup(shared, isFile = false) {
     const { name, version, author } = shared;
-    const { icon: picture, keep_icon: keepsIcon, ...alert } = structuredClone(shared.alert);
-    const icon = picture && (keepsIcon || alert.kind === "icon") ? this._suggestIcon(picture) : undefined;
+    const { keep_icon: _keepsIcon, ...alert } = structuredClone(shared.alert);
+    const picture = this._getStatusIcon(shared.alert);
+    const icon = picture ? this._suggestIcon(picture) : undefined;
     alert.status_icon = icon?.name ?? "";
-    if (alert.stop) {
-      delete alert.stop.icon;
-      alert.stop.remove_icon = alert.status_icon;
-    }
+    if (alert.stop) alert.stop.remove_icon = alert.status_icon;
     const triggers = [...alert.triggers, ...(alert.stop?.triggers ?? [])].map((trigger) => {
       const { device, ask, ...states } = trigger;
       delete trigger.device;
@@ -4785,9 +4783,14 @@ class AlertsPage {
     return seconds === 60 ? this._text("alert_minute") : this._text("alert_minutes", { count: seconds / 60 });
   }
 
+  // The name of the status icon of an alert, or its picture if the alert is shared
+  _getStatusIcon({ kind, icon, status_icon: name, keep_icon: keepsIcon }) {
+    return name || (keepsIcon || kind === "icon" ? icon : "");
+  }
+
   // How a status icon looks. A shared alert only has a picture, and an older alert has that as its name
-  _findIcon({ status_icon: name, icon }) {
-    if (!name) return icon ? { icon } : undefined;
+  _findIcon(name) {
+    if (!name) return undefined;
     if (name.startsWith("mdi:")) return { icon: name };
     const { newIcon } = this._setup ?? {};
     return this._icons.find((item) => item.name === name) ?? (newIcon?.name === name ? newIcon : this._builtIn[name] && { icon: this._builtIn[name] });
@@ -4822,7 +4825,7 @@ class AlertsPage {
     const box = create("span", "alert-pick");
     const draw = () => {
       box.querySelector("ha-icon")?.remove();
-      const look = this._findIcon({ status_icon: values[key] });
+      const look = this._findIcon(values[key]);
       const icon = createIcon(look?.icon ?? (values[key] ? "mdi:alert-circle-outline" : "mdi:cancel"));
       box.append(icon);
       if (look) styleIcon(icon, look);
@@ -4845,7 +4848,7 @@ class AlertsPage {
     screen.setAttribute("aria-hidden", "true");
     const time = new Date().toLocaleTimeString(this._panel._hass.locale?.language, { hour: "numeric", minute: "2-digit" });
     const isIcon = alert.kind === "icon";
-    const look = this._findIcon(alert);
+    const look = this._findIcon(this._getStatusIcon(alert));
     const scene = create("div", isIcon ? "scene idle" : "scene");
     scene.append(create("div", "time", time.replace(/\s?[AP]M$/i, "")));
     if (alert.kind === "camera") {
@@ -4856,11 +4859,11 @@ class AlertsPage {
       const box = create("div", "box");
       const words = create("div");
       words.append(create("b", "", alert.header), create("div", "", alert.line1), create("div", "", alert.line2));
-      if (look) box.append(createIcon(look.icon));
+      if (alert.icon) box.append(createIcon(alert.icon));
       box.append(words);
       scene.append(box);
     }
-    if (look && (isIcon || alert.status_icon || alert.keep_icon)) {
+    if (look) {
       const small = create("div", "small");
       const icon = createIcon(look.icon);
       styleIcon(icon, look);
@@ -4872,7 +4875,7 @@ class AlertsPage {
   }
 
   _open(alert) {
-    this._saved = alert ?? { ...createAlertCode(), enabled: true, satellites: [] };
+    this._saved = alert ?? { ...createAlertCode(), icon: "mdi:bell", enabled: true, satellites: [] };
     this._draft = structuredClone(this._saved);
     this._stop = this._draft.stop;
     this._showEditor();
@@ -4957,6 +4960,7 @@ class AlertsPage {
       Object.fromEntries(Object.keys(base).filter((key) => always.includes(key) || !same(values[key], base[key])).map((key) => [key, values[key]]));
     const shortenTriggers = (triggers) => triggers.map((trigger) => shorten(trigger, createAlertTrigger(), ["entity_id"]));
     const code = shorten(this._draft, createAlertCode(), ["name", "triggers", "kind"]);
+    if (code.kind !== "message") delete code.icon;
     code.triggers = shortenTriggers(code.triggers);
     if (code.stop) {
       code.stop = shorten(code.stop, createAlertStop(), ["triggers"]);
@@ -5148,6 +5152,7 @@ class AlertsPage {
         show();
       });
       const parts = [this._createFields(entity, ...(entityId ? [...this._createStates(trigger), this._createWait(trigger)] : []))];
+      if (entityId && !/^(event|button|input_button)\./.test(entityId)) parts.push(create("div", "hint", this._text("alert_state_hint")));
       if (triggers.length > 1) {
         const remove = create("button", "link", this._text("alert_remove_trigger"));
         remove.addEventListener("click", () => {
@@ -5184,13 +5189,42 @@ class AlertsPage {
       if (types.length < 2 && !trigger.to) return [];
       return [this._createSelect("alert_event_type", [["", this._text("alert_any")], ...types.map((type) => [type, type])], trigger.to, (value) => (trigger.to = value))];
     }
-    return ["to", "from"].map((key) =>
+    const fields = ["to", "from"].map((key) =>
       this._createSelector(`alert_${key}`, { state: { entity_id: entityId } }, trigger[key], (value) => (trigger[key] = value)),
     );
+    if (domain === "sensor") this._addSeenStates(entityId, fields);
+    return fields;
+  }
+
+  // Home Assistant does not know the states of most sensors with text, so those of the last week are offered
+  async _addSeenStates(entityId, fields) {
+    const { states, callWS } = this._panel._hass;
+    const { unit_of_measurement: unit, state_class: isNumber, options } = states[entityId]?.attributes ?? {};
+    if (unit || isNumber || options) return;
+    this._seenStates ??= {};
+    try {
+      this._seenStates[entityId] ??= await callWS({
+        type: "history/history_during_period",
+        start_time: new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString(),
+        entity_ids: [entityId],
+        minimal_response: true,
+        no_attributes: true,
+      });
+    } catch (err) {
+      // The user can still type a state
+      console.error("View Assist alerts:", err);
+      return;
+    }
+    const seen = [...new Set((this._seenStates[entityId][entityId] ?? []).map(({ s }) => s))].filter((state) => state && !["unknown", "unavailable"].includes(state));
+    // A sensor with this many has no fixed states
+    if (!seen.length || seen.length > 30) return;
+    const extra = seen.sort().map((state) => ({ value: state, label: state }));
+    fields.forEach((field) => (field.selector = { state: { entity_id: entityId, extra_options: extra } }));
   }
 
   _createMessage(values) {
     return [
+      this._createSelector("alert_icon", { icon: {} }, values.icon, (value) => (values.icon = value)),
       this._createInput("alert_header", values, "header"),
       this._createInput("alert_line1", values, "line1"),
       this._createInput("alert_line2", values, "line2"),
