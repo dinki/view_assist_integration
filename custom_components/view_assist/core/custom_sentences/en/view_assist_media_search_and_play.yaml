@@ -66,11 +66,11 @@ intents:
         slots:
           media_class: "radio"
       - sentences:
-          - "play songs by {search_query} [<play_in_area>]"
+          - "<play_start> songs by {search_query} [<play_in_area>]"
         slots:
           media_class: "artist"
       - sentences:
-          - "play songs by {search_query} <play_on_player>"
+          - "<play_start> songs by {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
@@ -88,11 +88,11 @@ intents:
         slots:
           media_class: "playlist"
       - sentences:
-          - "play [the] album {search_query} [<play_in_area>]"
+          - "<play_start> [the] album {search_query} [<play_in_area>]"
         slots:
           media_class: "album"
       - sentences:
-          - "play [the] album {search_query} <play_on_player>"
+          - "<play_start> [the] album {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
