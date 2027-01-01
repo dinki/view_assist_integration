@@ -25,6 +25,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from ..const import DOMAIN, GITHUB_BRANCH, GITHUB_REPO, PLUGINS_GITHUB_PATH  # noqa: TID252
 from .plugin_keys import describe_fill_in
 from .plugin_setup import async_get_required
+from .plugin_thumbnails import (
+    PAGE_FILE,
+    SCREENSHOT_FILE,
+    find_thumbnail,
+    get_thumbnail_time,
+    read_page,
+)
 from .plugins import (
     CATEGORIES,
     OFFICIAL_DIR,
@@ -44,7 +51,6 @@ STORE_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/{P
 # A local copy of the folder on GitHub is used instead, to try plugins before they are there
 LOCAL_DIR = "catalog"
 INDEX_FILE = "index.json"
-SCREENSHOT_FILE = "screenshot.png"
 DOWNLOAD_DIR = "download"
 STORE_CACHE = f"{DOMAIN}_plugin_store"
 KEEP_SECONDS = 5 * 60
@@ -256,24 +262,19 @@ def get_installed_details(plugin: ViewAssistPlugin, language: str) -> dict[str, 
         **describe_fill_in(plugin),
         "websites": sorted(_find_websites([plugin.url, plugin.words])),
         # Changes with the picture, or is 0 without one
-        "screenshot": _get_screenshot_time(plugin.path),
+        "screenshot": get_thumbnail_time(plugin),
     }
 
 
-def _get_screenshot_time(path: Path) -> int:
-    """Return when a plugin's screenshot was made."""
-    try:
-        return (path / SCREENSHOT_FILE).stat().st_mtime_ns // 1_000_000
-    except OSError:
-        return 0
-
-
-def read_screenshot(plugin: ViewAssistPlugin) -> str:
-    """Return the screenshot of an installed plugin, as text."""
-    file = plugin.path / SCREENSHOT_FILE
+def read_screenshot(plugin: ViewAssistPlugin) -> dict[str, Any]:
+    """Return the picture of an installed plugin, which is an image or a page."""
+    if not (file := find_thumbnail(plugin)):
+        raise ValueError("There is no screenshot")
+    if file.name == PAGE_FILE:
+        return {"page": read_page(file)}
     if file.stat().st_size > MAX_SCREENSHOT_SIZE:
         raise ValueError("The screenshot is too big")
-    return _encode_screenshot(file.read_bytes())
+    return {"image": _encode_screenshot(file.read_bytes())}
 
 
 def _encode_screenshot(image: bytes) -> str:
