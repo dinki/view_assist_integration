@@ -76,13 +76,13 @@ intents:
         slots:
           media_class: "artist"
       - sentences:
-          - "start [the] {search_query} playlist [<play_in_area>]"
-          - "start [the] playlist {search_query} [<play_in_area>]"
+          - "<play_start> [the] {search_query} playlist [<play_in_area>]"
+          - "<play_start> [the] playlist {search_query} [<play_in_area>]"
         slots:
           media_class: "playlist"
       - sentences:
-          - "start [the] {search_query} playlist <play_on_player>"
-          - "start [the] playlist {search_query} <play_on_player>"
+          - "<play_start> [the] {search_query} playlist <play_on_player>"
+          - "<play_start> [the] playlist {search_query} <play_on_player>"
         requires_context:
           domain: media_player
         slots:
