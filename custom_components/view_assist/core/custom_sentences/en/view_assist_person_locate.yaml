@@ -52,5 +52,5 @@ responses:
 # Shown in the View Assist settings
 text:
   person_locate:
-    name: "Find a person"
+    name: "Find a Person"
     example: "where is Alex"

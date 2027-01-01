@@ -36,5 +36,5 @@ responses:
 # Shown in the View Assist settings
 text:
   do_not_disturb:
-    name: "Do not disturb"
+    name: "Do Not Disturb"
     example: "enable do not disturb"

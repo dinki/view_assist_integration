@@ -74,5 +74,5 @@ responses:
 # Shown in the View Assist settings
 text:
   satellite_call:
-    name: "Satellite calls"
+    name: "Satellite Calls"
     example: "drop in on the kitchen"
