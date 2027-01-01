@@ -205,6 +205,7 @@ const STYLES = `
   .mockup .line > .fixed { flex: none; }
   .mockup .line.end { justify-content: flex-end; margin: 0; }
   .mockup .line > .grow, .mockup .line > .suggest { flex: 1 1 0; min-width: 0; }
+  .mockup input[type="color"] { height: 2.8em; padding: 0.3em; cursor: pointer; }
   .mockup .line > input, .mockup .line > select { flex: 1 1 0; width: auto; min-width: 0; }
   .mockup .editor > .item:first-child { border-top: 0; }
   .mockup .editor .item > .grow ~ * { flex: none; }
@@ -483,7 +484,19 @@ function createPreviewFrame(box) {
 }
 
 // A saved picture is a new one if one of these changed
-const LOOK_KEYS = ["template", "layout", "show_header", "full_screen"];
+const LOOK_KEYS = ["template", "layout", "show_header", "full_screen", "credit"];
+const getLook = ({ content }) => [LOOK_KEYS.map((key) => content[key]), Object.values(content.voice).map(({ credit }) => credit)];
+
+// Where the data comes from, as it starts when that is turned on
+const NEW_CREDIT = { enabled: false, show: "logo", logo: "", corner: "bottom_right", size: "medium", color: "#ffffff", behind: "dark" };
+const CREDIT_CHOICES = {
+  show: ["logo", "text", "both"],
+  corner: ["top_left", "top_right", "bottom_left", "bottom_right"],
+  size: ["small", "medium", "large"],
+  behind: ["none", "light", "dark"],
+};
+// Text that can be read on each of them
+const getCreditColor = (behind) => (behind === "light" ? "#1a1a1a" : "#ffffff");
 
 const toProjectName = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 
@@ -1217,6 +1230,7 @@ class PluginForm {
       this._fields,
       this._createTitle(),
       this._createHeaderSwitch(),
+      this._page._createCredit(),
       this._page._createPreview()
     );
     this._showLayouts();
@@ -1847,6 +1861,7 @@ class PluginLayout extends PluginForm {
       this._picks,
       this._fields,
       this._createHeaderSwitch(),
+      this._page._createCredit(),
     ];
   }
 }
@@ -3227,11 +3242,11 @@ class PluginsPage {
     const { language } = this._info;
     this._language = language;
     this._plugin = { display_name: this._text("plugin_new"), is_own: true };
-    const voice = { name: "", description: "", title: "", sentences: [], reply: "", error: this._text("plugin_error_default"), no_display: "", on_screen: null, answers: [], words: {} };
+    const voice = { name: "", description: "", title: "", credit: "", sentences: [], reply: "", error: this._text("plugin_error_default"), no_display: "", on_screen: null, answers: [], words: {} };
     this._draft = {
       content: {
         view: "plugin", show_header: true, full_screen: false, needs_screen: false, url: "", keep_seconds: 300, template: "",
-        entity: "", pick: { entry: "first" }, integration: "", action: null, words: {}, requirements: [], own_view: "",
+        entity: "", pick: { entry: "first" }, credit: { ...NEW_CREDIT }, integration: "", action: null, words: {}, requirements: [], own_view: "",
         author: this._panel._hass.user?.name ?? "", version: "1.0.0", category: "other", voice: { [language]: voice },
       },
       settings: {},
@@ -3249,7 +3264,7 @@ class PluginsPage {
   _showForm() {
     this._errors = {};
     this._panel._selectors = [];
-    this._dataView = this._namesView = this._pickView = undefined;
+    this._dataView = this._namesView = this._pickView = this._showOwnLogo = undefined;
     this._question = create("div");
     this._status = create("span", "status");
     this._status.setAttribute("aria-live", "polite");
@@ -3605,6 +3620,7 @@ class PluginsPage {
       ...(this._plugin.is_own ? [this._createLayoutRow()] : []),
       this._createRow("show_header", this._text("plugin_header"), this._text("plugin_header_hint"), header),
       this._createFullScreen(),
+      this._createCredit(),
       template,
     ];
   }
@@ -3647,6 +3663,106 @@ class PluginsPage {
       this._changed();
     });
     return this._createRow("full_screen", this._text("plugin_full_screen"), this._text("plugin_full_screen_hint"), full);
+  }
+
+  // A logo or a text in a corner that shows where the data comes from. It can be turned off
+  _createCredit() {
+    const { content } = this._draft;
+    const box = create("div");
+    const show = (focused) => {
+      const { credit } = content;
+      const voice = content.voice[this._language];
+      const toggle = createSwitch(this._text("plugin_credit"), credit.enabled, async (isOn) => {
+        credit.enabled = isOn;
+        // The first time it starts with what the website has
+        if (isOn && same({ ...credit, enabled: false }, NEW_CREDIT) && !voice?.credit) {
+          toggle.disabled = true;
+          await this._suggestCredit(content);
+        }
+        show();
+        this._changed();
+      });
+      const rows = [this._createRow("credit", this._text("plugin_credit"), this._text("plugin_credit_hint"), toggle)];
+      if (credit.enabled) {
+        rows.push(this._createCreditChoice("show", show));
+        if (credit.show !== "text") rows.push(this._createCreditLogo(show));
+        if (credit.show !== "logo") {
+          if (voice) rows.push(this._createVoiceRow("credit", "plugin_credit_text", {}, "plugin_credit_text_hint"));
+          rows.push(this._createRow(undefined, this._text("plugin_credit_color"), "", this._createInput(credit.color, (value) => (credit.color = value), { type: "color" })));
+        }
+        rows.push(this._createCreditChoice("corner", show), this._createCreditChoice("size", show), this._createCreditChoice("behind", show));
+      }
+      box.replaceChildren(...rows);
+      if (focused) box.querySelector(`[name="${focused}"]`)?.focus();
+    };
+    show();
+    return box;
+  }
+
+  _createCreditChoice(key, show) {
+    const { credit } = this._draft.content;
+    const select = create("select");
+    select.append(...CREDIT_CHOICES[key].map((choice) => new Option(this._text(`plugin_credit_${key}_${choice}`), choice, false, choice === credit[key])));
+    select.addEventListener("change", () => {
+      if (key === "behind") this._setCreditBackdrop(credit, select.value);
+      else credit[key] = select.value;
+      // These change which rows there are, or what is in them
+      if (key === "show" || key === "behind") show(key);
+      this._changed();
+    });
+    select.name = key;
+    return this._createRow(undefined, this._text(`plugin_credit_${key}`), "", select);
+  }
+
+  _createCreditLogo(show) {
+    const { credit } = this._draft.content;
+    const input = this._createInput(credit.logo, (value) => (credit.logo = value.trim()), { type: "url" });
+    input.addEventListener("change", async () => {
+      const { logo } = credit;
+      const behind = await this._checkLogo(logo || this._result?.source?.logo);
+      if (logo !== credit.logo || !input.isConnected) return;
+      if (behind) this._setCreditBackdrop(credit, behind);
+      this._brokenLogo = behind ? undefined : logo;
+      show();
+      this._changed();
+    });
+    const row = this._createRow("credit.logo", this._text("plugin_credit_logo"), this._text("plugin_credit_logo_hint"), input);
+    // The website's own logo is only known once the preview is there
+    this._showOwnLogo = () => {
+      const { source } = this._result ?? {};
+      input.placeholder = source?.logo || "https://";
+      const isBroken = Boolean(credit.logo) && credit.logo === this._brokenLogo;
+      const hint = isBroken ? "failed" : source && !source.logo ? "none" : "hint";
+      row.querySelector(".hint").textContent = this._text(`plugin_credit_logo_${hint}`);
+    };
+    this._showOwnLogo();
+    return row;
+  }
+
+  // A color that was chosen stays
+  _setCreditBackdrop(credit, behind) {
+    if (credit.color === getCreditColor(credit.behind)) credit.color = getCreditColor(behind);
+    credit.behind = behind;
+  }
+
+  // Returns what a logo needs behind it, or nothing if there is no picture
+  async _checkLogo(url) {
+    if (!PICTURE_URL.test(url ?? "")) return undefined;
+    try {
+      return (await this._call("logo", { url })).behind ?? undefined;
+    } catch (err) {
+      console.error("View Assist plugins:", err);
+      return undefined;
+    }
+  }
+
+  async _suggestCredit({ credit, voice }) {
+    if (!this._result?.source) await this._preview;
+    const { name, logo } = this._result?.source ?? {};
+    const behind = await this._checkLogo(logo);
+    credit.show = behind ? "logo" : "text";
+    this._setCreditBackdrop(credit, behind ?? "dark");
+    if (name && voice[this._language]) voice[this._language].credit = this._text("plugin_credit_default", { name });
   }
 
   _createData() {
@@ -4132,6 +4248,7 @@ class PluginsPage {
       const page = createPreviewPage(result.html, this._draft.content);
       if (this._frame.srcdoc !== page) this._frame.srcdoc = page;
     }
+    this._showOwnLogo?.();
     const isOwnView = Boolean(this._draft.content.own_view);
     this._screen.hidden = isOwnView;
     this._another.hidden = this._draft.content.pick.entry !== "random";
@@ -4207,7 +4324,7 @@ class PluginsPage {
   }
 
   async _save() {
-    const isNewLook = LOOK_KEYS.some((key) => !same(this._draft.content[key], this._saved.content[key]));
+    const isNewLook = !same(getLook(this._draft), getLook(this._saved));
     const { name, screenshot } = this._plugin;
     this._saveButton.disabled = true;
     const picture = isNewLook || !screenshot ? await this._getPicture() : undefined;

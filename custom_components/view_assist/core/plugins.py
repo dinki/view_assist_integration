@@ -45,6 +45,13 @@ from .intent_handlers import (
     IntentOverrideResponse,
     VAIntentResponseErrorCode,
 )
+from .plugin_credit import (
+    CREDIT_SCHEMA,
+    add_credit,
+    async_get_credit_logo,
+    find_source,
+    make_room,
+)
 from .plugin_data import async_get_data, async_get_entity_data, quiet
 from .plugin_entries import PICK_SCHEMA, pick_entry
 from .plugin_keys import (
@@ -165,6 +172,8 @@ PLUGIN_SCHEMA = vol.Schema(
         ),
         # Which entry of a list goes on top
         vol.Optional("pick", default=dict): PICK_SCHEMA,
+        # Shows where the data comes from. Its text is in the sentence file
+        vol.Optional("credit", default=dict): CREDIT_SCHEMA,
         # The choices that the panel wrote template.html with
         vol.Optional("layout", default=dict): LAYOUT_SCHEMA,
         vol.Optional("words", default=dict): WORDS_SCHEMA,
@@ -188,6 +197,7 @@ EDITABLE_KEYS = (
     "keep_seconds",
     "entity",
     "pick",
+    "credit",
 )
 EDITS_SCHEMA = vol.Schema(
     {
@@ -201,6 +211,7 @@ EDITS_SCHEMA = vol.Schema(
         vol.Optional("keep_seconds"): cv.positive_int,
         vol.Optional("entity"): vol.Any("", cv.entity_id),
         vol.Optional("pick"): PICK_SCHEMA,
+        vol.Optional("credit"): CREDIT_SCHEMA,
         vol.Optional("words", default=dict): WORD_CHOICES_SCHEMA,
         # The action and view that the user has agreed to
         vol.Optional("allowed", default=""): cv.string,
@@ -249,6 +260,7 @@ class ViewAssistPlugin:
     is_changed: bool
     full_screen: bool = False
     pick: dict[str, Any] = field(default_factory=lambda: PICK_SCHEMA({}))
+    credit: dict[str, Any] = field(default_factory=lambda: CREDIT_SCHEMA({}))
     layout: dict[str, Any] = field(default_factory=dict)
     variables: dict[str, Any] = field(default_factory=dict)
     setting_options: dict[str, Any] = field(default_factory=dict)
@@ -326,6 +338,7 @@ class ViewAssistPlugin:
                 **({"action": self.action} if self.action else {}),
             },
             **({"pick": self.pick} if self.pick != PICK_SCHEMA({}) else {}),
+            **({"credit": self.credit} if self.credit != CREDIT_SCHEMA({}) else {}),
             **(
                 {"layout": self.layout | {"check": _get_check(self.template)}}
                 if self.layout
@@ -494,6 +507,7 @@ def load_plugin(
         text=_get_text(sentences, config["name"], language),
         entity=edits.get("entity", source.get("entity", "")),
         pick=edits.get("pick", config["pick"]),
+        credit=edits.get("credit", config["credit"]),
         integration=source.get("integration", ""),
         action=source.get("action"),
         words=config["words"],
@@ -735,6 +749,7 @@ def read_voice(plugin: ViewAssistPlugin, language: str) -> dict[str, Any] | None
             "name": text.get("name", ""),
             "description": text.get("description", ""),
             "title": text.get("title", ""),
+            "credit": text.get("credit", ""),
             "sentences": list(block["sentences"]),
             "words": read_typed_words(plugin, language),
             **reply,
@@ -760,6 +775,10 @@ def _write_voice(
         content["lists"] = lists
     text = content.setdefault("text", {}).setdefault(plugin.name, {})
     text |= {key: voice[key] for key in ("name", "description", "title")}
+    # Most plugins have none
+    text.pop("credit", None)
+    if voice["credit"]:
+        text["credit"] = voice["credit"]
     return content
 
 
@@ -882,6 +901,7 @@ def apply_draft(
                 "no_display",
             )
         } | {
+            "credit": voice.get("credit", "").strip(),
             "sentences": _check_sentences(
                 voice["sentences"], sentences[language], author_words
             ),
@@ -896,7 +916,7 @@ def apply_draft(
             check("no_display", _TEXT, voice["no_display"])
         else:
             voice["no_display"] = ""
-        for key in ("reply", "error", "no_display"):
+        for key in ("reply", "error", "no_display", "credit"):
             check_template(key, voice[key])
         check_template("on_screen", voice["on_screen"] or "")
         if voice == read_voice(plugin, language):
@@ -950,6 +970,8 @@ def apply_draft(
             check_source(source["url"], plugin.headers, plugin.setting_options)
         except vol.Invalid as err:
             raise PluginEditError("url", err.msg) from err
+    credit = content.get("credit", plugin.credit)
+    check("credit.logo", CREDIT_SCHEMA, {"logo": credit.get("logo", "")})
     return replace(
         plugin,
         view=check("view", cv.slug, content.get("view", plugin.view)),
@@ -973,6 +995,7 @@ def apply_draft(
             content.get("keep_seconds", plugin.keep_seconds),
         ),
         pick=check("pick", PICK_SCHEMA, content.get("pick", plugin.pick)),
+        credit=check("credit", CREDIT_SCHEMA, credit),
         layout=check(
             "layout", LAYOUT_SCHEMA, content.get("layout", plugin.layout) or {}
         ),
@@ -1252,7 +1275,7 @@ async def async_get_plugin_data(
     return await async_get_entity_data(hass, plugin.entity, plugin.action["name"], data)
 
 
-def render_plugin(
+async def async_render_plugin(
     hass: HomeAssistant,
     plugin: ViewAssistPlugin,
     data: Any,
@@ -1260,7 +1283,20 @@ def render_plugin(
 ) -> str:
     """Fill in the plugin's HTML."""
     values = _get_values(plugin, _escape_html(data), _escape_html(words))
-    return Template(plugin.template, hass).async_render(values, parse_result=False)
+    credit = plugin.credit
+    if not credit["enabled"]:
+        return Template(plugin.template, hass).async_render(values, parse_result=False)
+    logo = await async_get_credit_logo(hass, credit, data)
+    template = make_room(plugin.template, credit, bool(logo))
+    html = Template(template, hass).async_render(values, parse_result=False)
+    # Escaped as a whole, as it is a text and not HTML
+    text = Template(plugin.text.get("credit", ""), hass).async_render(
+        _get_values(plugin, data, words), parse_result=False
+    )
+    text = text.strip() or find_source(data, plugin.url)["name"]
+    return add_credit(
+        html, credit, logo, text, plugin.show_header, plugin.full_screen
+    )
 
 
 def render_reply(
@@ -1343,7 +1379,7 @@ class PluginIntentHandler(IntentOverrideHandler):
             data, last[plugin.name] = pick_entry(
                 data, plugin.pick, last.get(plugin.name, "")
             )
-            message = render_plugin(hass, plugin, data, words)
+            message = await async_render_plugin(hass, plugin, data, words)
             if has_screen:
                 message = use_downloaded_pictures(hass, message)
         except SOURCE_ERRORS as err:

@@ -68,6 +68,7 @@ from ..typed import DISPLAY_DEVICE_TYPES, VAConfigEntry, VAType  # noqa: TID252
 from .intents import IntentFeature, IntentsManager
 from .javascript import JS_URL
 from .onboarding import async_setup_onboarding
+from .plugin_credit import async_get_logo, find_source
 from .plugin_data import async_get_data
 from .plugin_entries import find_lists, pick_entry
 from .plugin_keys import describe_setting, get_plugin_keys
@@ -111,6 +112,7 @@ from .plugins import (
     apply_draft,
     async_get_plugin_data,
     async_get_word_values,
+    async_render_plugin,
     check_new_name,
     copy_plugin,
     create_empty_plugin,
@@ -118,7 +120,6 @@ from .plugins import (
     get_plugins_root,
     get_view_data,
     read_voice,
-    render_plugin,
     render_reply,
     restore_plugin,
     save_new_plugin,
@@ -153,6 +154,7 @@ PLUGIN_DRAFT = {
         vol.Optional("keep_seconds"): object,
         vol.Optional("entity"): str,
         vol.Optional("pick"): dict,
+        vol.Optional("credit"): dict,
         vol.Optional("layout"): vol.Any(None, dict),
         vol.Optional("integration"): str,
         vol.Optional("action"): vol.Any(None, dict),
@@ -168,6 +170,7 @@ PLUGIN_DRAFT = {
                 vol.Required("name"): str,
                 vol.Required("description"): str,
                 vol.Required("title"): str,
+                vol.Optional("credit", default=""): str,
                 vol.Required("sentences"): [str],
                 vol.Required("reply"): str,
                 vol.Required("error"): str,
@@ -640,6 +643,7 @@ class SettingsPanelManager:
         async_register_command(self.hass, handle_browse_plugins)
         async_register_command(self.hass, handle_get_plugin_screenshot)
         async_register_command(self.hass, handle_save_plugin_picture)
+        async_register_command(self.hass, handle_check_plugin_logo)
         async_register_command(self.hass, handle_install_plugin)
         async_register_command(self.hass, handle_uninstall_plugin)
 
@@ -949,6 +953,7 @@ def _describe_plugin(plugin: ViewAssistPlugin) -> dict[str, Any]:
             "keep_seconds": plugin.keep_seconds,
             "entity": plugin.entity,
             "pick": plugin.pick,
+            "credit": plugin.credit,
             "layout": plugin.layout or None,
             "integration": plugin.integration,
             "action": plugin.action,
@@ -1326,6 +1331,22 @@ async def handle_save_plugin_picture(
 
 @websocket_command(
     {
+        vol.Required("type"): f"{DOMAIN}/plugins/logo",
+        vol.Required("url"): vol.All(str, vol.Match(r"^https://")),
+    }
+)
+@require_admin
+@async_response
+async def handle_check_plugin_logo(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send what a logo needs behind it, or nothing if it cannot be shown."""
+    logo = await async_get_logo(hass, msg["url"])
+    connection.send_result(msg["id"], {"behind": logo.behind if logo else None})
+
+
+@websocket_command(
+    {
         vol.Required("type"): f"{DOMAIN}/plugins/install",
         vol.Required("name"): str,
         vol.Required("version"): str,
@@ -1423,7 +1444,7 @@ async def handle_preview_plugin(
         lists = find_lists(data)
         data, _ = pick_entry(data, plugin.pick, turn=msg["turn"])
         try:
-            html = render_plugin(hass, plugin, data, words)
+            html = await async_render_plugin(hass, plugin, data, words)
         except TemplateError as err:
             raise PluginEditError("template", str(err)) from err
         try:
@@ -1457,6 +1478,7 @@ async def handle_preview_plugin(
             "html": html,
             "replies": replies,
             "words": words,
+            "source": find_source(data, plugin.url),
         },
     )
 

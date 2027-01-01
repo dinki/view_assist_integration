@@ -18,7 +18,7 @@ from ipaddress import ip_address
 from socket import SOCK_STREAM
 from time import monotonic
 
-from aiohttp import ClientError, ClientTimeout, web
+from aiohttp import ClientError, ClientResponseError, ClientTimeout, web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -111,21 +111,14 @@ class PluginPictures:
         picture.body = b""
         started = monotonic()
         try:
-            await self._async_check_host(URL(picture.url).host)
-            session = async_get_clientsession(self.hass)
-            async with session.get(
-                picture.url, timeout=TIMEOUT, max_redirects=3
-            ) as result:
-                result.raise_for_status()
-                if result.url.host != URL(picture.url).host:
-                    await self._async_check_host(result.url.host)
-                if result.content_type not in {*TYPES, SVG_TYPE}:
-                    raise ValueError(f"It is {result.content_type}")  # noqa: TRY301
-                body = bytearray()
-                async for chunk in result.content.iter_chunked(65536):
-                    body += chunk
-                    if len(body) > MAX_SIZE:
-                        raise ValueError("It is too big")  # noqa: TRY301
+            try:
+                body, content_type = await self._async_fetch(picture.url)
+            except ClientResponseError as err:
+                if err.status < HTTPStatus.INTERNAL_SERVER_ERROR:
+                    raise
+                # A busy website often answers the second time
+                await asyncio.sleep(1)
+                body, content_type = await self._async_fetch(picture.url)
         except (ClientError, OSError, ValueError) as err:
             picture.is_failed = True
             picture.time = monotonic()
@@ -134,12 +127,29 @@ class PluginPictures:
             )
             return False
         picture.is_failed = False
-        picture.body = bytes(body)
-        picture.content_type = result.content_type
+        picture.body = body
+        picture.content_type = content_type
         picture.time = monotonic()
         _LOGGER.debug("Downloaded %s in %.1f s", picture.url, picture.time - started)
         self._make_room(picture)
         return True
+
+    async def _async_fetch(self, url: str) -> tuple[bytes, str]:
+        """Return a picture from a website, and its type."""
+        await self._async_check_host(URL(url).host)
+        session = async_get_clientsession(self.hass)
+        async with session.get(url, timeout=TIMEOUT, max_redirects=3) as result:
+            result.raise_for_status()
+            if result.url.host != URL(url).host:
+                await self._async_check_host(result.url.host)
+            if result.content_type not in {*TYPES, SVG_TYPE}:
+                raise ValueError(f"It is {result.content_type}")
+            body = bytearray()
+            async for chunk in result.content.iter_chunked(65536):
+                body += chunk
+                if len(body) > MAX_SIZE:
+                    raise ValueError("It is too big")
+            return bytes(body), result.content_type
 
     async def _async_check_host(self, host: str | None) -> None:
         """Check that a website does not use Home Assistant to reach the home network."""
