@@ -17,19 +17,22 @@ A HUGE thank you goes out to Mark Parker @msp1974 for his MASSIVE help with maki
 Watch Video: https://www.youtube.com/watch?v=cYqGGknf4C8
 
 
-## HACS
-* Install HACS if you have not already
-* Open HACS and click three dots in right corner -> Custom Repositories -> then paste `https://github.com/dinki/view_assist_integration/` in 'Repository' and choose type 'Integration' then click 'Add'
-* Now search for 'View Assist' in HACS
-* Click "Add" to confirm, and then click "Download" to download and install the integration
-Restart Home Assistant
-* Search for "View Assist" in HACS and install then restart
-* In Home Assistant go to Settings -> Devices and Services -> Add integration -> Search for View Assist and add
-* Configure the device(s)
+## Install from the Marketplace or HACS
+
+View Assist is in the default list, so there is no custom repository to add.
+
+[![Open View Assist in your Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dinki&repository=view_assist_integration&category=integration)
+
+1. Click the button above, or search for **View Assist** yourself:
+   * **Home Assistant 2026.11 or newer:** go to Settings -> Marketplace
+   * **Older versions:** open HACS ([install HACS](https://www.hacs.xyz/docs/use/) first if you don't have it)
+2. Download View Assist, then restart Home Assistant
+3. Go to Settings -> Devices & services -> Add integration, then search for **View Assist** and add it
+4. Add and configure your device(s)
 
 ## Manual Install
 
-This integration can be installed by downloading the [view_assist](https://github.com/dinki/view_assist_integration/tree/main/custom_components) directory into your Home Assistant /config/custom_components directory and then restart Home Assistant.  We have plans to make this easier through HACS but are waiting for acceptance.
+Most people should use the steps above, which also let you know about updates. To install by hand, download the [view_assist](https://github.com/dinki/view_assist_integration/tree/main/custom_components) directory into your Home Assistant /config/custom_components directory and then restart Home Assistant.
 
 Questions, problems, concerns?  Reach out to us on Discord or use the 'Issues' above
 
