@@ -46,5 +46,5 @@ responses:
 # Shown in the View Assist settings
 text:
   what_is_playing:
-    name: "What is playing"
+    name: "What Is Playing"
     example: "what song is playing"

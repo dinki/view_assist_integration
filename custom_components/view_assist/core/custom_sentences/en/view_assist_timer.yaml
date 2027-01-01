@@ -244,5 +244,5 @@ responses:
 # Shown in the View Assist settings
 text:
   timer:
-    name: "Timers, alarms and reminders"
+    name: "Timers, Alarms and Reminders"
     example: "set a timer for 10 minutes"

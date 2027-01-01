@@ -132,5 +132,5 @@ responses:
 # Shown in the View Assist settings
 text:
   media_search_and_play:
-    name: "Play media"
+    name: "Play Media"
     example: "play some jazz"

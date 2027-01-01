@@ -18,7 +18,7 @@ from ipaddress import ip_address
 from socket import SOCK_STREAM
 from time import monotonic
 
-from aiohttp import ClientError, ClientTimeout, web
+from aiohttp import ClientError, ClientResponseError, ClientTimeout, web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -41,6 +41,7 @@ IMAGE = re.compile(
     r"(<img\b[^>]*?\ssrc\s*=\s*)([\"'])(https://[^\"']+)\2", re.IGNORECASE
 )
 # Not SVG, which can hold scripts that would run as a part of Home Assistant
+SVG_TYPE = "image/svg+xml"
 TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"}
 
 
@@ -67,14 +68,25 @@ class PluginPictures:
 
     def add(self, url: str) -> str:
         """Start downloading a picture, and return the address to show it from."""
+        name = self._add(url)
+        self._start(self._pictures[name])
+        return f"{PICTURE_URL}/{name}"
+
+    async def async_download(self, url: str) -> tuple[bytes, str]:
+        """Return a picture and its type. It is empty if it could not be downloaded."""
+        picture = self._pictures[self._add(url)]
+        await asyncio.shield(self._start(picture))
+        return picture.body, picture.content_type
+
+    def _add(self, url: str) -> str:
+        """Return the secret name of a picture, which is now the latest one."""
         name = hmac.new(self._key, url.encode(), hashlib.sha256).hexdigest()[:32]
         # The latest one is last
         picture = self._pictures.pop(name, None) or _Picture(url)
         self._pictures[name] = picture
         while len(self._pictures) > MAX_PICTURES:
             del self._pictures[next(iter(self._pictures))]
-        self._start(picture)
-        return f"{PICTURE_URL}/{name}"
+        return name
 
     def _start(self, picture: _Picture) -> asyncio.Task[bool]:
         """Return the download of a picture, which is a new one if it is too old."""
@@ -99,21 +111,14 @@ class PluginPictures:
         picture.body = b""
         started = monotonic()
         try:
-            await self._async_check_host(URL(picture.url).host)
-            session = async_get_clientsession(self.hass)
-            async with session.get(
-                picture.url, timeout=TIMEOUT, max_redirects=3
-            ) as result:
-                result.raise_for_status()
-                if result.url.host != URL(picture.url).host:
-                    await self._async_check_host(result.url.host)
-                if result.content_type not in TYPES:
-                    raise ValueError(f"It is {result.content_type}")  # noqa: TRY301
-                body = bytearray()
-                async for chunk in result.content.iter_chunked(65536):
-                    body += chunk
-                    if len(body) > MAX_SIZE:
-                        raise ValueError("It is too big")  # noqa: TRY301
+            try:
+                body, content_type = await self._async_fetch(picture.url)
+            except ClientResponseError as err:
+                if err.status < HTTPStatus.INTERNAL_SERVER_ERROR:
+                    raise
+                # A busy website often answers the second time
+                await asyncio.sleep(1)
+                body, content_type = await self._async_fetch(picture.url)
         except (ClientError, OSError, ValueError) as err:
             picture.is_failed = True
             picture.time = monotonic()
@@ -122,12 +127,29 @@ class PluginPictures:
             )
             return False
         picture.is_failed = False
-        picture.body = bytes(body)
-        picture.content_type = result.content_type
+        picture.body = body
+        picture.content_type = content_type
         picture.time = monotonic()
         _LOGGER.debug("Downloaded %s in %.1f s", picture.url, picture.time - started)
         self._make_room(picture)
         return True
+
+    async def _async_fetch(self, url: str) -> tuple[bytes, str]:
+        """Return a picture from a website, and its type."""
+        await self._async_check_host(URL(url).host)
+        session = async_get_clientsession(self.hass)
+        async with session.get(url, timeout=TIMEOUT, max_redirects=3) as result:
+            result.raise_for_status()
+            if result.url.host != URL(url).host:
+                await self._async_check_host(result.url.host)
+            if result.content_type not in {*TYPES, SVG_TYPE}:
+                raise ValueError(f"It is {result.content_type}")
+            body = bytearray()
+            async for chunk in result.content.iter_chunked(65536):
+                body += chunk
+                if len(body) > MAX_SIZE:
+                    raise ValueError("It is too big")
+            return bytes(body), result.content_type
 
     async def _async_check_host(self, host: str | None) -> None:
         """Check that a website does not use Home Assistant to reach the home network."""
@@ -152,7 +174,7 @@ class PluginPictures:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         # Another display may be waiting for it too
         await asyncio.shield(self._start(picture))
-        if not picture.body:
+        if not picture.body or picture.content_type == SVG_TYPE:
             return web.Response(
                 status=HTTPStatus.FOUND,
                 headers={"Location": picture.url, "Cache-Control": "no-store"},
@@ -184,12 +206,18 @@ class PluginPictureView(HomeAssistantView):
         return await self.pictures.async_get(name)
 
 
-def use_downloaded_pictures(hass: HomeAssistant, html: str) -> str:
-    """Return a plugin's HTML with its pictures coming from Home Assistant."""
+def get_pictures(hass: HomeAssistant) -> PluginPictures:
+    """Return the pictures that plugins showed."""
     pictures: PluginPictures | None = hass.data.get(PICTURES)
     if pictures is None:
         pictures = hass.data[PICTURES] = PluginPictures(hass)
         hass.http.register_view(PluginPictureView(pictures))
+    return pictures
+
+
+def use_downloaded_pictures(hass: HomeAssistant, html: str) -> str:
+    """Return a plugin's HTML with its pictures coming from Home Assistant."""
+    pictures = get_pictures(hass)
     return IMAGE.sub(
         lambda match: (
             f"{match[1]}{match[2]}{escape(pictures.add(unescape(match[3])))}{match[2]}"

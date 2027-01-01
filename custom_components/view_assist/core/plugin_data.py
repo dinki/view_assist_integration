@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass, field
 from html import unescape
+from html.entities import html5
 import json
 import re
 from time import monotonic
@@ -34,6 +35,10 @@ IMAGE = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)", re.IGNORECASE)
 # Feeds use invisible pictures to count their readers
 TRACKER = re.compile(r"pixel|/tracking/|doubleclick|feedburner", re.IGNORECASE)
 TAG = re.compile(r"</?[A-Za-z][^>]*>|<!--.*?-->", re.DOTALL)
+# Such as &apos; or &#39;, but not a part of an address such as &copy=1
+CHARACTER_CODE = re.compile(
+    r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z0-9]{2,31});"
+)
 
 
 class QuietDict(dict):
@@ -104,6 +109,26 @@ def _read_html(entry: Any) -> None:
             entry[key] = " ".join(unescape(TAG.sub(" ", value)).split())
 
 
+def _read_code(match: re.Match[str]) -> str:
+    """Return the character that a code stands for, or the same text if it is no code."""
+    code = match[0]
+    return unescape(code) if code[1] == "#" or code[1:] in html5 else code
+
+
+def _read_codes(value: Any) -> Any:
+    """Return data with real characters in its texts, such as ' instead of &apos;."""
+    if isinstance(value, dict):
+        return {key: _read_codes(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_read_codes(item) for item in value]
+    if not isinstance(value, str) or not CHARACTER_CODE.search(value):
+        return value
+    # Some websites do it twice, which gives &amp;apos;
+    for _ in range(2):
+        value = CHARACTER_CODE.sub(_read_code, value)
+    return value.replace("\xa0", " ")
+
+
 def _find_picture(entry: Any) -> None:
     """Give an entry the largest picture that came with it, as news feeds send several."""
     if not isinstance(entry, dict) or "picture" in entry:
@@ -160,11 +185,12 @@ def read_data(content: bytes) -> Any:
     if content[:9].lower() == b"<!doctype":
         raise ValueError("This is a web page, not data or a feed")
     if content.startswith(b"<"):
-        return _read_feed(content)
+        return _read_codes(_read_feed(content))
     try:
-        return json.loads(content)
+        data = json.loads(content)
     except ValueError as err:
         raise ValueError("The website did not send JSON or a feed") from err
+    return _read_codes(data)
 
 
 @dataclass

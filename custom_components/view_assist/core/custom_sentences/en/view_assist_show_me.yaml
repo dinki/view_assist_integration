@@ -31,5 +31,5 @@ responses:
 # Shown in the View Assist settings
 text:
   show_me:
-    name: "Show me"
+    name: "Show Me"
     example: "show me the shopping list"

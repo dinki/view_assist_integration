@@ -205,6 +205,7 @@ const STYLES = `
   .mockup .line > .fixed { flex: none; }
   .mockup .line.end { justify-content: flex-end; margin: 0; }
   .mockup .line > .grow, .mockup .line > .suggest { flex: 1 1 0; min-width: 0; }
+  .mockup input[type="color"] { height: 2.8em; padding: 0.3em; cursor: pointer; }
   .mockup .line > input, .mockup .line > select { flex: 1 1 0; width: auto; min-width: 0; }
   .mockup .editor > .item:first-child { border-top: 0; }
   .mockup .editor .item > .grow ~ * { flex: none; }
@@ -230,6 +231,8 @@ const STYLES = `
   }
   .mockup .plugin-shot { width: 26em; max-width: 100%; }
   .mockup .plugin-thumb img, .mockup .plugin-shot img { width: 100%; height: 100%; object-fit: cover; }
+  .mockup .plugin-thumb.page, .mockup .plugin-shot.page { position: relative; }
+  .mockup .plugin-thumb iframe, .mockup .plugin-shot iframe { position: absolute; top: 0; left: 0; width: 960px; height: 480px; border: 0; transform-origin: 0 0; pointer-events: none; }
   .mockup .plugin-about { display: flex; flex-wrap: wrap; gap: 1em 1.2em; margin: 0.6em 0; }
   .mockup .plugin-about > .grow { flex: 1 1 14em; min-width: 0; }
   .mockup .chips { display: flex; flex-wrap: wrap; gap: 0.5em; margin: 0.4em 0 0.8em; }
@@ -459,8 +462,8 @@ function createIconButton(icon, label, onClick) {
 // The preview is drawn at the size of a small display, then scaled to fit
 const PREVIEW_WIDTH = 960;
 const PREVIEW_DELAY = 700;
-const createPreviewPage = (html, { show_header: hasHeader, full_screen: isFull }) => `<!DOCTYPE html>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'">
+const createPreviewPage = (html, { show_header: hasHeader, full_screen: isFull }, pictures = "https: data:") => `<!DOCTYPE html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${pictures}; style-src 'unsafe-inline'">
 <style>
   body { margin: 0; height: 100vh; box-sizing: border-box; padding: ${isFull ? 0 : hasHeader ? "110px 40px 20px" : "12px"}; display: flex; flex-direction: column;
     justify-content: center; background: #0b5563; color: white; font-family: Roboto, sans-serif; }
@@ -468,6 +471,32 @@ const createPreviewPage = (html, { show_header: hasHeader, full_screen: isFull }
   main { ${isFull ? "" : "padding: 16px; border-radius: 16px; background: rgb(28 28 28 / 90%); "}overflow: hidden; }
 </style>
 ${hasHeader ? "<header>12:00</header>" : ""}<main>${html}</main>`;
+
+// Draws a preview page in a box of any size. A plugin's HTML cannot run scripts in it
+function createPreviewFrame(box) {
+  const frame = create("iframe");
+  frame.setAttribute("sandbox", "");
+  new ResizeObserver(([{ contentRect }], observer) => {
+    if (!frame.isConnected) observer.disconnect();
+    frame.style.transform = `scale(${contentRect.width / PREVIEW_WIDTH})`;
+  }).observe(box);
+  return frame;
+}
+
+// A saved picture is a new one if one of these changed
+const LOOK_KEYS = ["template", "layout", "show_header", "full_screen", "credit"];
+const getLook = ({ content }) => [LOOK_KEYS.map((key) => content[key]), Object.values(content.voice).map(({ credit }) => credit)];
+
+// Where the data comes from, as it starts when that is turned on
+const NEW_CREDIT = { enabled: false, show: "logo", logo: "", corner: "bottom_right", size: "medium", color: "#ffffff", behind: "dark" };
+const CREDIT_CHOICES = {
+  show: ["logo", "text", "both"],
+  corner: ["top_left", "top_right", "bottom_left", "bottom_right"],
+  size: ["small", "medium", "large"],
+  behind: ["none", "light", "dark"],
+};
+// Text that can be read on each of them
+const getCreditColor = (behind) => (behind === "light" ? "#1a1a1a" : "#ffffff");
 
 const toProjectName = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 
@@ -580,7 +609,36 @@ function toJinja(base, path, isAlways = true) {
 
 const fieldToJinja = (base, { path, isAlways }) => toJinja(base, path, isAlways) + (isAlways ? "" : ' | default("", true)');
 
-function writePictureTemplate(entry, { picture, caption }) {
+// The sizes of the Picture layout. All but the first use the whole screen, and a picture that
+// is then too big for one side can be scrolled
+const PICTURE_SIZES = ["usual", "whole", "width", "height"];
+
+function writePictureTemplate(entry, { picture, caption }, size) {
+  const image = `<img src="{{ ${fieldToJinja(entry, picture)} }}"`;
+  const words = caption ? `\n  <p style="flex:none; margin:1vh 2vw">{{ ${fieldToJinja(entry, caption)} }}</p>` : "";
+  const screen = "width:100%; height:100vh; height:100cqh; display:flex; flex-direction:column; text-align:center; font-size:2.2vw; line-height:1.3";
+  if (size === "whole") {
+    return `<div style="${screen}; overflow:hidden">
+  ${image} style="flex:1; width:100%; min-height:0; object-fit:contain">${words}
+</div>
+`;
+  }
+  if (size === "width") {
+    return `<div style="${screen}; overflow:hidden auto">
+  <div style="flex:none; margin:auto 0">
+  ${image} style="display:block; width:100%; height:auto; background:#fff">${words}
+  </div>
+</div>
+`;
+  }
+  if (size === "height") {
+    return `<div style="${screen}; overflow:hidden">
+  <div style="flex:1; min-height:0; display:flex; overflow:auto hidden">
+    ${image} style="flex:none; height:100%; width:auto; margin:0 auto; background:#fff">
+  </div>${words}
+</div>
+`;
+  }
   return `<div style="height:{{ 54 if show_header else 86 }}vh; display:flex; flex-direction:column; align-items:center; text-align:center; font-size:2.2vw; line-height:1.3">
   <img src="{{ ${fieldToJinja(entry, picture)} }}" style="flex:1; min-height:0; max-width:100%; object-fit:contain; background:#fff">${
     caption ? `\n  <p style="margin:1vh 0 0">{{ ${fieldToJinja(entry, caption)} }}</p>` : ""
@@ -1167,7 +1225,7 @@ class PluginForm {
   constructor(page) {
     this._page = page;
     this._values = { layout: "list", count: 10, picture: "", caption: "", heading: "", body: "", number: "", text: "", end: "", answer: "",
-      side: "left", fit: "whole", room: "40", spot: "bottom", shade: "box", text_size: "medium", align: "left" };
+      side: "left", fit: "whole", room: "40", spot: "bottom", shade: "box", text_size: "medium", align: "left", size: "usual" };
     this._typed = new Set();
     this.isWebsite = true;
     this.name = "";
@@ -1201,6 +1259,7 @@ class PluginForm {
       this._fields,
       this._createTitle(),
       this._createHeaderSwitch(),
+      this._page._createCredit(),
       this._page._createPreview()
     );
     this._showLayouts();
@@ -1523,6 +1582,11 @@ class PluginForm {
     }
     const rows = LAYOUT_PLACES[layout].map((place) => this._createFieldRow(place, place === "text" || (["picture", "article"].includes(layout) && place === "picture")));
     if (layout === "article") rows.unshift(...this._createArticleChoices());
+    if (layout === "picture") {
+      const sizes = PICTURE_SIZES.map((key) => [key, this._text(`size_${key}`)]);
+      const select = this._createSelect(sizes, this._values.size, (value) => (this._values.size = value));
+      rows.push(this._page._createRow(undefined, this._text("fit"), this._text("size_hint"), select));
+    }
     if (layout === "list") {
       const input = this._page._createInput(this._values.count, (value) => {
         this._values.count = Math.min(30, Math.max(1, Math.round(Number(value)) || 1));
@@ -1704,10 +1768,12 @@ class PluginForm {
     if (layout === "view") content.template = "";
     else content.own_view = "";
     content.pick = this._canPick ? cleanPick(this._page._pick) : { entry: "first" };
-    if (layout !== "html") content.full_screen = layout === "article" && this._values.side === "behind";
+    if (layout !== "html") {
+      content.full_screen = layout === "picture" ? this._values.size !== "usual" : layout === "article" && this._values.side === "behind";
+    }
     if (layout !== "html" && layout !== "view" && source) {
       const base = toJinja("data", source.path);
-      if (layout === "picture") content.template = places.picture ? writePictureTemplate(base, places) : "";
+      if (layout === "picture") content.template = places.picture ? writePictureTemplate(base, places, this._values.size) : "";
       else if (layout === "article") content.template = places.picture ? writeArticleTemplate(base, places, this._values) : "";
       else if (layout === "text") content.template = places.heading || places.body || places.picture ? writeTextTemplate(base, places) : "";
       else content.template = places.text ? writeListTemplate(base, places, count, content.show_header) : "";
@@ -1719,7 +1785,7 @@ class PluginForm {
   _getChoices() {
     const { layout } = this._values;
     if (!LAYOUT_PLACES[layout] || !this._source) return null;
-    const keys = [...LAYOUT_PLACES[layout], ...(layout === "article" ? ARTICLE_KEYS : layout === "list" ? ["count"] : [])];
+    const keys = [...LAYOUT_PLACES[layout], ...(layout === "article" ? ARTICLE_KEYS : layout === "list" ? ["count"] : layout === "picture" ? ["size"] : [])];
     return { layout, source: this._source.path, ...Object.fromEntries(keys.map((key) => [key, this._values[key]])) };
   }
 
@@ -1807,6 +1873,7 @@ class PluginLayout extends PluginForm {
     ARTICLE_KEYS.forEach((key) => {
       if (Object.hasOwn(ARTICLE_CHOICES[key], choices[key])) values[key] = String(choices[key]);
     });
+    if (PICTURE_SIZES.includes(choices.size)) values.size = choices.size;
     if (values.fit !== getUsualFit(values.side)) this._typed.add("fit");
     const source = this._sourceChoices.find(({ path }) => same(path, choices.source));
     this._chooseSource(source);
@@ -1831,6 +1898,7 @@ class PluginLayout extends PluginForm {
       this._picks,
       this._fields,
       this._createHeaderSwitch(),
+      this._page._createCredit(),
     ];
   }
 }
@@ -1969,7 +2037,17 @@ class PluginBrowser {
     if (!plugin.has_screenshot) return box;
     const key = `${plugin.name} ${plugin.version} ${plugin.screenshot ?? ""}`;
     this._screenshots[key] ??= this._page._call("screenshot", { name: plugin.name, installed: Boolean(plugin.is_local) });
-    this._screenshots[key].then(({ image }) => {
+    this._screenshots[key].then(({ image, page }) => {
+      if (page) {
+        // What the preview showed, with its pictures in it
+        const frame = createPreviewFrame(box);
+        frame.tabIndex = -1;
+        frame.setAttribute("aria-hidden", "true");
+        frame.srcdoc = createPreviewPage(page.html, page, "data:");
+        box.classList.add("page");
+        box.replaceChildren(frame);
+        return;
+      }
       const picture = create("img");
       picture.alt = "";
       picture.src = `data:image/png;base64,${image}`;
@@ -3201,11 +3279,11 @@ class PluginsPage {
     const { language } = this._info;
     this._language = language;
     this._plugin = { display_name: this._text("plugin_new"), is_own: true };
-    const voice = { name: "", description: "", title: "", sentences: [], reply: "", error: this._text("plugin_error_default"), no_display: "", on_screen: null, answers: [], words: {} };
+    const voice = { name: "", description: "", title: "", credit: "", sentences: [], reply: "", error: this._text("plugin_error_default"), no_display: "", on_screen: null, answers: [], words: {} };
     this._draft = {
       content: {
         view: "plugin", show_header: true, full_screen: false, needs_screen: false, url: "", keep_seconds: 300, template: "",
-        entity: "", pick: { entry: "first" }, integration: "", action: null, words: {}, requirements: [], own_view: "",
+        entity: "", pick: { entry: "first" }, credit: { ...NEW_CREDIT }, integration: "", action: null, words: {}, requirements: [], own_view: "",
         author: this._panel._hass.user?.name ?? "", version: "1.0.0", category: "other", voice: { [language]: voice },
       },
       settings: {},
@@ -3223,7 +3301,7 @@ class PluginsPage {
   _showForm() {
     this._errors = {};
     this._panel._selectors = [];
-    this._dataView = this._namesView = this._pickView = undefined;
+    this._dataView = this._namesView = this._pickView = this._showOwnLogo = undefined;
     this._question = create("div");
     this._status = create("span", "status");
     this._status.setAttribute("aria-live", "polite");
@@ -3243,7 +3321,11 @@ class PluginsPage {
       return;
     }
     const { name } = this._form;
+    this._saveButton.disabled = true;
+    const picture = await this._getPicture();
+    if (!this._form) return;
     if (!(await this._send("create", { name, ...this._draft }))) return;
+    await this._savePicture(name, picture);
     this._form = undefined;
     try {
       await this._load();
@@ -3361,6 +3443,7 @@ class PluginsPage {
   _changed() {
     this._updateStatus();
     clearTimeout(this._timer);
+    this._isPreviewDue = true;
     this._timer = setTimeout(() => this._updatePreview(), PREVIEW_DELAY);
   }
 
@@ -3574,6 +3657,7 @@ class PluginsPage {
       ...(this._plugin.is_own ? [this._createLayoutRow()] : []),
       this._createRow("show_header", this._text("plugin_header"), this._text("plugin_header_hint"), header),
       this._createFullScreen(),
+      this._createCredit(),
       template,
     ];
   }
@@ -3616,6 +3700,106 @@ class PluginsPage {
       this._changed();
     });
     return this._createRow("full_screen", this._text("plugin_full_screen"), this._text("plugin_full_screen_hint"), full);
+  }
+
+  // A logo or a text in a corner that shows where the data comes from. It can be turned off
+  _createCredit() {
+    const { content } = this._draft;
+    const box = create("div");
+    const show = (focused) => {
+      const { credit } = content;
+      const voice = content.voice[this._language];
+      const toggle = createSwitch(this._text("plugin_credit"), credit.enabled, async (isOn) => {
+        credit.enabled = isOn;
+        // The first time it starts with what the website has
+        if (isOn && same({ ...credit, enabled: false }, NEW_CREDIT) && !voice?.credit) {
+          toggle.disabled = true;
+          await this._suggestCredit(content);
+        }
+        show();
+        this._changed();
+      });
+      const rows = [this._createRow("credit", this._text("plugin_credit"), this._text("plugin_credit_hint"), toggle)];
+      if (credit.enabled) {
+        rows.push(this._createCreditChoice("show", show));
+        if (credit.show !== "text") rows.push(this._createCreditLogo(show));
+        if (credit.show !== "logo") {
+          if (voice) rows.push(this._createVoiceRow("credit", "plugin_credit_text", {}, "plugin_credit_text_hint"));
+          rows.push(this._createRow(undefined, this._text("plugin_credit_color"), "", this._createInput(credit.color, (value) => (credit.color = value), { type: "color" })));
+        }
+        rows.push(this._createCreditChoice("corner", show), this._createCreditChoice("size", show), this._createCreditChoice("behind", show));
+      }
+      box.replaceChildren(...rows);
+      if (focused) box.querySelector(`[name="${focused}"]`)?.focus();
+    };
+    show();
+    return box;
+  }
+
+  _createCreditChoice(key, show) {
+    const { credit } = this._draft.content;
+    const select = create("select");
+    select.append(...CREDIT_CHOICES[key].map((choice) => new Option(this._text(`plugin_credit_${key}_${choice}`), choice, false, choice === credit[key])));
+    select.addEventListener("change", () => {
+      if (key === "behind") this._setCreditBackdrop(credit, select.value);
+      else credit[key] = select.value;
+      // These change which rows there are, or what is in them
+      if (key === "show" || key === "behind") show(key);
+      this._changed();
+    });
+    select.name = key;
+    return this._createRow(undefined, this._text(`plugin_credit_${key}`), "", select);
+  }
+
+  _createCreditLogo(show) {
+    const { credit } = this._draft.content;
+    const input = this._createInput(credit.logo, (value) => (credit.logo = value.trim()), { type: "url" });
+    input.addEventListener("change", async () => {
+      const { logo } = credit;
+      const behind = await this._checkLogo(logo || this._result?.source?.logo);
+      if (logo !== credit.logo || !input.isConnected) return;
+      if (behind) this._setCreditBackdrop(credit, behind);
+      this._brokenLogo = behind ? undefined : logo;
+      show();
+      this._changed();
+    });
+    const row = this._createRow("credit.logo", this._text("plugin_credit_logo"), this._text("plugin_credit_logo_hint"), input);
+    // The website's own logo is only known once the preview is there
+    this._showOwnLogo = () => {
+      const { source } = this._result ?? {};
+      input.placeholder = source?.logo || "https://";
+      const isBroken = Boolean(credit.logo) && credit.logo === this._brokenLogo;
+      const hint = isBroken ? "failed" : source && !source.logo ? "none" : "hint";
+      row.querySelector(".hint").textContent = this._text(`plugin_credit_logo_${hint}`);
+    };
+    this._showOwnLogo();
+    return row;
+  }
+
+  // A color that was chosen stays
+  _setCreditBackdrop(credit, behind) {
+    if (credit.color === getCreditColor(credit.behind)) credit.color = getCreditColor(behind);
+    credit.behind = behind;
+  }
+
+  // Returns what a logo needs behind it, or nothing if there is no picture
+  async _checkLogo(url) {
+    if (!PICTURE_URL.test(url ?? "")) return undefined;
+    try {
+      return (await this._call("logo", { url })).behind ?? undefined;
+    } catch (err) {
+      console.error("View Assist plugins:", err);
+      return undefined;
+    }
+  }
+
+  async _suggestCredit({ credit, voice }) {
+    if (!this._result?.source) await this._preview;
+    const { name, logo } = this._result?.source ?? {};
+    const behind = await this._checkLogo(logo);
+    credit.show = behind ? "logo" : "text";
+    this._setCreditBackdrop(credit, behind ?? "dark");
+    if (name && voice[this._language]) voice[this._language].credit = this._text("plugin_credit_default", { name });
   }
 
   _createData() {
@@ -3945,15 +4129,9 @@ class PluginsPage {
   _createPreview() {
     const section = create("div");
     this._screen = create("div", "plugin-screen");
-    this._frame = create("iframe");
-    // Without any permissions, so a plugin's HTML cannot run scripts here
-    this._frame.setAttribute("sandbox", "");
+    this._frame = createPreviewFrame(this._screen);
     this._frame.title = this._text("plugin_preview");
     this._screen.append(this._frame);
-    new ResizeObserver(([{ contentRect }], observer) => {
-      if (!this._frame.isConnected) observer.disconnect();
-      this._frame.style.transform = `scale(${contentRect.width / PREVIEW_WIDTH})`;
-    }).observe(this._screen);
     this._previewError = create("div", "error");
     this._previewError.setAttribute("aria-live", "polite");
 
@@ -3965,7 +4143,14 @@ class PluginsPage {
       this._updatePreview();
     });
     this._another.hidden = true;
-    section.append(create("h3", "", this._text("plugin_preview")), this._screen, this._ownViewHint, this._previewError, this._another);
+    // A new plugin gets its first picture when it is created
+    this._usePicture = create("button", "outlined", this._text("plugin_use_picture"));
+    this._usePicture.title = this._text("plugin_use_picture_hint");
+    this._usePicture.addEventListener("click", () => this._choosePicture());
+    this._usePicture.hidden = true;
+    const buttons = create("div", "line try");
+    buttons.append(this._another, this._usePicture);
+    section.append(create("h3", "", this._text("plugin_preview")), this._screen, this._ownViewHint, this._previewError, buttons);
     if (this._form) {
       this._saidInputs = create("div");
       section.append(this._saidInputs);
@@ -4024,9 +4209,57 @@ class PluginsPage {
     return this._form ? this._form.getPreview() : { name: this._plugin.name, ...this._draft };
   }
 
+  // What the preview shows, if that can be the plugin's picture in the list
+  _describePicture() {
+    const { error, html } = this._result ?? {};
+    const { own_view: ownView, show_header: hasHeader, full_screen: isFull } = this._draft.content;
+    if (error || !html?.trim() || ownView) return undefined;
+    return { html, show_header: Boolean(hasHeader), full_screen: Boolean(isFull) };
+  }
+
+  // The same, but after the preview has caught up with the last change
+  async _getPicture() {
+    if (this._isPreviewDue) this._updatePreview();
+    await this._preview;
+    return this._draft && this._describePicture();
+  }
+
+  // A plugin also works without a picture, so a failure does not undo saving it
+  async _savePicture(name, picture) {
+    if (!picture) return false;
+    this._saving = true;
+    try {
+      await this._call("picture", { name, ...picture });
+      return true;
+    } catch (err) {
+      console.error("View Assist plugins:", err);
+      return false;
+    } finally {
+      this._saving = false;
+    }
+  }
+
+  async _choosePicture() {
+    const plugin = this._plugin;
+    this._usePicture.disabled = true;
+    const picture = await this._getPicture();
+    if (this._plugin !== plugin || !this._draft) return;
+    this._updateStatus(this._text("plugin_picture_saving"));
+    const isSaved = await this._savePicture(plugin.name, picture);
+    // It has a picture now, which the next save only replaces if the screen changes
+    if (isSaved) plugin.screenshot = Date.now();
+    this._usePicture.disabled = false;
+    this._updateStatus(this._text(isSaved ? "plugin_picture_saved" : "plugin_picture_failed"), !isSaved);
+  }
+
   // Returns if the plugin could be shown
-  async _updatePreview(entryId) {
+  _updatePreview(entryId) {
     clearTimeout(this._timer);
+    this._isPreviewDue = false;
+    return (this._preview = this._runPreview(entryId));
+  }
+
+  async _runPreview(entryId) {
     // There is nothing to show before the form has a website
     this._showSaidInputs();
     if (this._form && !this._draft.content.url && !this._draft.content.entity) return false;
@@ -4052,11 +4285,13 @@ class PluginsPage {
       const page = createPreviewPage(result.html, this._draft.content);
       if (this._frame.srcdoc !== page) this._frame.srcdoc = page;
     }
+    this._showOwnLogo?.();
     const isOwnView = Boolean(this._draft.content.own_view);
     this._screen.hidden = isOwnView;
     this._another.hidden = this._draft.content.pick.entry !== "random";
     this._showPick();
     this._ownViewHint.hidden = !isOwnView;
+    this._usePicture.hidden = Boolean(this._form) || !this._describePicture();
     if (this._replyView) this._showReplies(result.replies);
     this._screen.classList.toggle("stale", Boolean(result.error));
     this._showError(result.error);
@@ -4118,12 +4353,20 @@ class PluginsPage {
     const name = createField("new_name", "plugin_project", "plugin_project_new_hint");
     const fields = [createField("new_display_name", "plugin_display_name"), name, createField("new_author", "plugin_author")];
     this._ask("plugin_copy_hint", "plugin_create", async () => {
-      if (await this._send("copy", { ...this._getDraft(), ...values })) this._close(this._text("saved"));
+      const picture = await this._getPicture();
+      if (!this._draft || !(await this._send("copy", { ...this._getDraft(), ...values }))) return;
+      await this._savePicture(values.new_name, picture);
+      this._close(this._text("saved"));
     }, fields);
   }
 
   async _save() {
-    if (!(await this._send("save", this._getDraft()))) return;
+    const isNewLook = !same(getLook(this._draft), getLook(this._saved));
+    const { name, screenshot } = this._plugin;
+    this._saveButton.disabled = true;
+    const picture = isNewLook || !screenshot ? await this._getPicture() : undefined;
+    if (!this._draft || this._plugin.name !== name || !(await this._send("save", this._getDraft()))) return;
+    await this._savePicture(name, picture);
     await this._reopen(this._text("saved"));
   }
 
@@ -4303,7 +4546,8 @@ class AlertsPage {
     if (!this._store) body.replaceChildren(create("div", "notice", "…"));
     const file = create("input");
     file.type = "file";
-    file.accept = ".json,application/json";
+    // Files were JSON before
+    file.accept = ".yaml,.yml,.json";
     file.hidden = true;
     file.setAttribute("aria-label", this._text("alert_from_file"));
     file.addEventListener("change", () => this._openFile(file));
@@ -4357,7 +4601,7 @@ class AlertsPage {
     this._message.classList.remove("error");
     try {
       if (file.size > ALERT_FILE_SIZE) throw new Error("The file is too big");
-      const content = JSON.parse(await file.text());
+      const content = await file.text();
       this._openSetup(await this._call("check", { content, language: this._language }), true);
     } catch (err) {
       console.error("View Assist alerts:", err);
@@ -4638,7 +4882,7 @@ class AlertsPage {
       }
       make.disabled = true;
       try {
-        const { content } = await this._call("share", { alert_id: alert.id, language: this._language, questions, ...info });
+        const content = await this._call("share", { alert_id: alert.id, language: this._language, questions, ...info });
         result.replaceChildren(...this._createFile(content));
         status.textContent = this._text("alert_share_ready");
         result.scrollIntoView({ block: "nearest" });
@@ -4655,18 +4899,17 @@ class AlertsPage {
   }
 
   // The file, and what is in it so that nothing is shared unseen
-  _createFile(content) {
-    const text = `${JSON.stringify(content, null, 2)}\n`;
+  _createFile({ name, text }) {
     const download = create("button", "outlined", this._text("alert_share_download"));
     download.addEventListener("click", () => {
       const link = create("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      link.download = `${content.name}.json`;
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/yaml" }));
+      link.download = `${name}.yaml`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
     const line = create("div", "line");
-    line.append(create("h3", "grow", `${content.name}.json`), download);
+    line.append(create("h3", "grow", `${name}.yaml`), download);
     const box = create("section", "editor");
     box.append(line, create("pre", "alert-file", text));
     return [box];

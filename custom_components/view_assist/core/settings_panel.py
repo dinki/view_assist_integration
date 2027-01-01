@@ -68,6 +68,7 @@ from ..typed import DISPLAY_DEVICE_TYPES, VAConfigEntry, VAType  # noqa: TID252
 from .intents import IntentFeature, IntentsManager
 from .javascript import JS_URL
 from .onboarding import async_setup_onboarding
+from .plugin_credit import async_get_logo, find_source
 from .plugin_data import async_get_data
 from .plugin_entries import find_lists, pick_entry
 from .plugin_keys import describe_setting, get_plugin_keys
@@ -87,6 +88,12 @@ from .plugin_store import (
     install_plugin,
     read_screenshot,
 )
+from .plugin_thumbnails import (
+    MAX_PAGE_SIZE,
+    async_create_page,
+    copy_thumbnail,
+    save_page,
+)
 from .plugin_words import (
     GROUP,
     WORDS_SCHEMA,
@@ -97,6 +104,7 @@ from .plugin_words import (
 from .plugins import (
     CATEGORIES,
     COMPARISONS,
+    OWN_DIR,
     PLUGIN_LOCK,
     SOURCE_ERRORS,
     PluginEditError,
@@ -104,6 +112,7 @@ from .plugins import (
     apply_draft,
     async_get_plugin_data,
     async_get_word_values,
+    async_render_plugin,
     check_new_name,
     copy_plugin,
     create_empty_plugin,
@@ -111,7 +120,6 @@ from .plugins import (
     get_plugins_root,
     get_view_data,
     read_voice,
-    render_plugin,
     render_reply,
     restore_plugin,
     save_new_plugin,
@@ -146,6 +154,7 @@ PLUGIN_DRAFT = {
         vol.Optional("keep_seconds"): object,
         vol.Optional("entity"): str,
         vol.Optional("pick"): dict,
+        vol.Optional("credit"): dict,
         vol.Optional("layout"): vol.Any(None, dict),
         vol.Optional("integration"): str,
         vol.Optional("action"): vol.Any(None, dict),
@@ -161,6 +170,7 @@ PLUGIN_DRAFT = {
                 vol.Required("name"): str,
                 vol.Required("description"): str,
                 vol.Required("title"): str,
+                vol.Optional("credit", default=""): str,
                 vol.Required("sentences"): [str],
                 vol.Required("reply"): str,
                 vol.Required("error"): str,
@@ -632,6 +642,8 @@ class SettingsPanelManager:
         async_register_command(self.hass, handle_find_word)
         async_register_command(self.hass, handle_browse_plugins)
         async_register_command(self.hass, handle_get_plugin_screenshot)
+        async_register_command(self.hass, handle_save_plugin_picture)
+        async_register_command(self.hass, handle_check_plugin_logo)
         async_register_command(self.hass, handle_install_plugin)
         async_register_command(self.hass, handle_uninstall_plugin)
 
@@ -941,6 +953,7 @@ def _describe_plugin(plugin: ViewAssistPlugin) -> dict[str, Any]:
             "keep_seconds": plugin.keep_seconds,
             "entity": plugin.entity,
             "pick": plugin.pick,
+            "credit": plugin.credit,
             "layout": plugin.layout or None,
             "integration": plugin.integration,
             "action": plugin.action,
@@ -1121,6 +1134,9 @@ async def handle_copy_plugin(
                 msg["new_author"],
                 hass.config.language,
             )
+            await hass.async_add_executor_job(
+                copy_thumbnail, original, root / OWN_DIR / msg["new_name"]
+            )
         except PluginEditError as err:
             _send_plugin_error(connection, msg, err)
             return
@@ -1267,9 +1283,9 @@ async def handle_get_plugin_screenshot(
     try:
         if msg["installed"]:
             plugin = await _get_plugin(hass, msg["name"])
-            image = await hass.async_add_executor_job(read_screenshot, plugin)
+            picture = await hass.async_add_executor_job(read_screenshot, plugin)
         else:
-            image = await async_get_screenshot(hass, msg["name"])
+            picture = {"image": await async_get_screenshot(hass, msg["name"])}
     except (
         ClientError,
         OSError,
@@ -1281,7 +1297,52 @@ async def handle_get_plugin_screenshot(
             msg["id"], "screenshot_failed", str(err) or type(err).__name__
         )
         return
-    connection.send_result(msg["id"], {"image": image})
+    connection.send_result(msg["id"], picture)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/plugins/picture",
+        vol.Required("name"): str,
+        # What the preview showed, as it can be another entry the next time
+        vol.Required("html"): vol.All(str, vol.Length(min=1, max=MAX_PAGE_SIZE)),
+        vol.Required("show_header"): bool,
+        vol.Required("full_screen"): bool,
+    }
+)
+@require_admin
+@async_response
+async def handle_save_plugin_picture(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep what the preview showed as the picture of a plugin."""
+    try:
+        page = await async_create_page(
+            hass, msg["html"], msg["show_header"], msg["full_screen"]
+        )
+        async with PLUGIN_LOCK:
+            plugin = await _get_plugin(hass, msg["name"])
+            await hass.async_add_executor_job(save_page, plugin, page)
+    except PluginEditError as err:
+        _send_plugin_error(connection, msg, err)
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/plugins/logo",
+        vol.Required("url"): vol.All(str, vol.Match(r"^https://")),
+    }
+)
+@require_admin
+@async_response
+async def handle_check_plugin_logo(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send what a logo needs behind it, or nothing if it cannot be shown."""
+    logo = await async_get_logo(hass, msg["url"])
+    connection.send_result(msg["id"], {"behind": logo.behind if logo else None})
 
 
 @websocket_command(
@@ -1383,7 +1444,7 @@ async def handle_preview_plugin(
         lists = find_lists(data)
         data, _ = pick_entry(data, plugin.pick, turn=msg["turn"])
         try:
-            html = render_plugin(hass, plugin, data, words)
+            html = await async_render_plugin(hass, plugin, data, words)
         except TemplateError as err:
             raise PluginEditError("template", str(err)) from err
         try:
@@ -1417,6 +1478,7 @@ async def handle_preview_plugin(
             "html": html,
             "replies": replies,
             "words": words,
+            "source": find_source(data, plugin.url),
         },
     )
 

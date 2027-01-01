@@ -46,7 +46,7 @@ from ..helpers import (  # noqa: TID252
 )
 from ..typed import VAConfigEntry  # noqa: TID252
 from .alerts import SHOW_SCHEMA, TEST_ALERT, AlertsManager
-from .shared_alerts import async_register_commands, create_entry
+from .shared_alerts import async_register_commands, create_entry, write_file
 from .status_icons import StatusIconsManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -795,4 +795,6 @@ async def handle_share_alert(
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid_alert", str(err))
         return
-    connection.send_result(msg["id"], {"content": content})
+    connection.send_result(
+        msg["id"], {"name": content["name"], "text": write_file(content)}
+    )

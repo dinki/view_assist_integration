@@ -55,5 +55,5 @@ responses:
 # Shown in the View Assist settings
 text:
   view_change:
-    name: "Change view"
+    name: "Change View"
     example: "go to the weather view"
