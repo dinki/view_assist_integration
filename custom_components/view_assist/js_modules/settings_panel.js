@@ -609,7 +609,36 @@ function toJinja(base, path, isAlways = true) {
 
 const fieldToJinja = (base, { path, isAlways }) => toJinja(base, path, isAlways) + (isAlways ? "" : ' | default("", true)');
 
-function writePictureTemplate(entry, { picture, caption }) {
+// The sizes of the Picture layout. All but the first use the whole screen, and a picture that
+// is then too big for one side can be scrolled
+const PICTURE_SIZES = ["usual", "whole", "width", "height"];
+
+function writePictureTemplate(entry, { picture, caption }, size) {
+  const image = `<img src="{{ ${fieldToJinja(entry, picture)} }}"`;
+  const words = caption ? `\n  <p style="flex:none; margin:1vh 2vw">{{ ${fieldToJinja(entry, caption)} }}</p>` : "";
+  const screen = "width:100%; height:100vh; height:100cqh; display:flex; flex-direction:column; text-align:center; font-size:2.2vw; line-height:1.3";
+  if (size === "whole") {
+    return `<div style="${screen}; overflow:hidden">
+  ${image} style="flex:1; width:100%; min-height:0; object-fit:contain">${words}
+</div>
+`;
+  }
+  if (size === "width") {
+    return `<div style="${screen}; overflow:hidden auto">
+  <div style="flex:none; margin:auto 0">
+  ${image} style="display:block; width:100%; height:auto; background:#fff">${words}
+  </div>
+</div>
+`;
+  }
+  if (size === "height") {
+    return `<div style="${screen}; overflow:hidden">
+  <div style="flex:1; min-height:0; display:flex; overflow:auto hidden">
+    ${image} style="flex:none; height:100%; width:auto; margin:0 auto; background:#fff">
+  </div>${words}
+</div>
+`;
+  }
   return `<div style="height:{{ 54 if show_header else 86 }}vh; display:flex; flex-direction:column; align-items:center; text-align:center; font-size:2.2vw; line-height:1.3">
   <img src="{{ ${fieldToJinja(entry, picture)} }}" style="flex:1; min-height:0; max-width:100%; object-fit:contain; background:#fff">${
     caption ? `\n  <p style="margin:1vh 0 0">{{ ${fieldToJinja(entry, caption)} }}</p>` : ""
@@ -1196,7 +1225,7 @@ class PluginForm {
   constructor(page) {
     this._page = page;
     this._values = { layout: "list", count: 10, picture: "", caption: "", heading: "", body: "", number: "", text: "", end: "", answer: "",
-      side: "left", fit: "whole", room: "40", spot: "bottom", shade: "box", text_size: "medium", align: "left" };
+      side: "left", fit: "whole", room: "40", spot: "bottom", shade: "box", text_size: "medium", align: "left", size: "usual" };
     this._typed = new Set();
     this.isWebsite = true;
     this.name = "";
@@ -1553,6 +1582,11 @@ class PluginForm {
     }
     const rows = LAYOUT_PLACES[layout].map((place) => this._createFieldRow(place, place === "text" || (["picture", "article"].includes(layout) && place === "picture")));
     if (layout === "article") rows.unshift(...this._createArticleChoices());
+    if (layout === "picture") {
+      const sizes = PICTURE_SIZES.map((key) => [key, this._text(`size_${key}`)]);
+      const select = this._createSelect(sizes, this._values.size, (value) => (this._values.size = value));
+      rows.push(this._page._createRow(undefined, this._text("fit"), this._text("size_hint"), select));
+    }
     if (layout === "list") {
       const input = this._page._createInput(this._values.count, (value) => {
         this._values.count = Math.min(30, Math.max(1, Math.round(Number(value)) || 1));
@@ -1734,10 +1768,12 @@ class PluginForm {
     if (layout === "view") content.template = "";
     else content.own_view = "";
     content.pick = this._canPick ? cleanPick(this._page._pick) : { entry: "first" };
-    if (layout !== "html") content.full_screen = layout === "article" && this._values.side === "behind";
+    if (layout !== "html") {
+      content.full_screen = layout === "picture" ? this._values.size !== "usual" : layout === "article" && this._values.side === "behind";
+    }
     if (layout !== "html" && layout !== "view" && source) {
       const base = toJinja("data", source.path);
-      if (layout === "picture") content.template = places.picture ? writePictureTemplate(base, places) : "";
+      if (layout === "picture") content.template = places.picture ? writePictureTemplate(base, places, this._values.size) : "";
       else if (layout === "article") content.template = places.picture ? writeArticleTemplate(base, places, this._values) : "";
       else if (layout === "text") content.template = places.heading || places.body || places.picture ? writeTextTemplate(base, places) : "";
       else content.template = places.text ? writeListTemplate(base, places, count, content.show_header) : "";
@@ -1749,7 +1785,7 @@ class PluginForm {
   _getChoices() {
     const { layout } = this._values;
     if (!LAYOUT_PLACES[layout] || !this._source) return null;
-    const keys = [...LAYOUT_PLACES[layout], ...(layout === "article" ? ARTICLE_KEYS : layout === "list" ? ["count"] : [])];
+    const keys = [...LAYOUT_PLACES[layout], ...(layout === "article" ? ARTICLE_KEYS : layout === "list" ? ["count"] : layout === "picture" ? ["size"] : [])];
     return { layout, source: this._source.path, ...Object.fromEntries(keys.map((key) => [key, this._values[key]])) };
   }
 
@@ -1837,6 +1873,7 @@ class PluginLayout extends PluginForm {
     ARTICLE_KEYS.forEach((key) => {
       if (Object.hasOwn(ARTICLE_CHOICES[key], choices[key])) values[key] = String(choices[key]);
     });
+    if (PICTURE_SIZES.includes(choices.size)) values.size = choices.size;
     if (values.fit !== getUsualFit(values.side)) this._typed.add("fit");
     const source = this._sourceChoices.find(({ path }) => same(path, choices.source));
     this._chooseSource(source);
