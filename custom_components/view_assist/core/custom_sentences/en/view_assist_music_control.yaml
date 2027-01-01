@@ -313,5 +313,5 @@ responses:
 # Shown in the View Assist settings
 text:
   music_control:
-    name: "Music control"
+    name: "Music Control"
     example: "shuffle the music"
