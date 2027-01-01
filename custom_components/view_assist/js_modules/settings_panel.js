@@ -4509,7 +4509,8 @@ class AlertsPage {
     if (!this._store) body.replaceChildren(create("div", "notice", "…"));
     const file = create("input");
     file.type = "file";
-    file.accept = ".json,application/json";
+    // Files were JSON before
+    file.accept = ".yaml,.yml,.json";
     file.hidden = true;
     file.setAttribute("aria-label", this._text("alert_from_file"));
     file.addEventListener("change", () => this._openFile(file));
@@ -4563,7 +4564,7 @@ class AlertsPage {
     this._message.classList.remove("error");
     try {
       if (file.size > ALERT_FILE_SIZE) throw new Error("The file is too big");
-      const content = JSON.parse(await file.text());
+      const content = await file.text();
       this._openSetup(await this._call("check", { content, language: this._language }), true);
     } catch (err) {
       console.error("View Assist alerts:", err);
@@ -4844,7 +4845,7 @@ class AlertsPage {
       }
       make.disabled = true;
       try {
-        const { content } = await this._call("share", { alert_id: alert.id, language: this._language, questions, ...info });
+        const content = await this._call("share", { alert_id: alert.id, language: this._language, questions, ...info });
         result.replaceChildren(...this._createFile(content));
         status.textContent = this._text("alert_share_ready");
         result.scrollIntoView({ block: "nearest" });
@@ -4861,18 +4862,17 @@ class AlertsPage {
   }
 
   // The file, and what is in it so that nothing is shared unseen
-  _createFile(content) {
-    const text = `${JSON.stringify(content, null, 2)}\n`;
+  _createFile({ name, text }) {
     const download = create("button", "outlined", this._text("alert_share_download"));
     download.addEventListener("click", () => {
       const link = create("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      link.download = `${content.name}.json`;
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/yaml" }));
+      link.download = `${name}.yaml`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
     const line = create("div", "line");
-    line.append(create("h3", "grow", `${content.name}.json`), download);
+    line.append(create("h3", "grow", `${name}.yaml`), download);
     const box = create("section", "editor");
     box.append(line, create("pre", "alert-file", text));
     return [box];

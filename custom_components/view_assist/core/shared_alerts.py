@@ -14,6 +14,7 @@ from time import monotonic
 from typing import Any
 
 import voluptuous as vol
+import yaml
 from aiohttp import ClientError, ClientTimeout
 
 from homeassistant.components.websocket_api import (
@@ -38,7 +39,7 @@ from ..const import (  # noqa: TID252
 _LOGGER = logging.getLogger(__name__)
 
 FORMAT = 1
-INDEX_FILE = "index.json"
+INDEX_FILE = "index.yaml"
 INDEX_URL = (
     f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}"
     f"/{ALERTS_GITHUB_PATH}/{INDEX_FILE}"
@@ -77,6 +78,71 @@ MESSAGE_TEXTS = ("header", "line1", "line2", "speech")
 CODE = re.compile(r"<|\{\{|\{%|\{#|\[\[\[")
 ICON = re.compile(r"([a-z0-9]+:[a-z0-9-]+)?")
 KEY = re.compile(r"[a-z0-9_]{1,40}")
+
+
+class _FileLoader(yaml.SafeLoader):
+    """Reads plain data only, as the file can be from anyone.
+
+    Words such as on, off and no stay text, because they are states and languages here.
+    """
+
+    yaml_implicit_resolvers = {}
+    yaml_constructors = {
+        tag: yaml.SafeLoader.yaml_constructors[tag]
+        for tag in (
+            None,
+            *(f"tag:yaml.org,2002:{kind}" for kind in ("bool", "int", "map", "null", "seq", "str")),
+        )
+    }
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        """Refuse references, which can make a small file very big."""
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("references are not allowed")
+        return super().compose_node(parent, index)
+
+
+for _kind, _pattern, _first in (
+    ("bool", r"^(?:true|false)$", "tf"),
+    ("int", r"^-?(?:0|[1-9][0-9]*)$", "-0123456789"),
+    ("null", r"^(?:~|null|)$", ["~", "n", ""]),
+):
+    _FileLoader.add_implicit_resolver(
+        f"tag:yaml.org,2002:{_kind}", re.compile(_pattern), list(_first)
+    )
+
+
+class _FileDumper(yaml.SafeDumper):
+    """Writes YAML the way Home Assistant shows it."""
+
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
+        """Indent the items of a list."""
+        super().increase_indent(flow, False)
+
+    def ignore_aliases(self, data: Any) -> bool:
+        """Write everything in full."""
+        return True
+
+
+def read_file(text: str | bytes) -> Any:
+    """Return what is in a file. Files that were shared as JSON still work."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    except RecursionError as err:
+        raise ValueError("The file has a mistake") from err
+    try:
+        return yaml.load(text, Loader=_FileLoader)  # noqa: S506
+    except (yaml.YAMLError, LookupError, RecursionError, ValueError) as err:
+        raise ValueError(f"The file has a mistake: {err}") from err
+
+
+def write_file(content: dict[str, Any]) -> str:
+    """Return the text of a file to share."""
+    return yaml.dump(
+        content, Dumper=_FileDumper, sort_keys=False, allow_unicode=True, width=1000
+    )
 
 
 def _check_text(value: Any) -> str:
@@ -232,7 +298,8 @@ async def async_get_alert_store(hass: HomeAssistant) -> AlertStore:
     if store and local is None and not store.is_local:
         if monotonic() < store.time + KEEP_SECONDS:
             return store
-    content = json.loads(local if local is not None else await _async_download(hass))
+    text = local if local is not None else await _async_download(hass)
+    content = await hass.async_add_executor_job(read_file, text)
     if not isinstance(content, dict) or not isinstance(content.get("alerts"), list):
         raise ValueError("The list of alerts has a mistake")  # noqa: TRY004
     store = AlertStore(is_local=local is not None, time=monotonic())
@@ -387,19 +454,20 @@ async def handle_browse_alerts(
 @websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/alerts/check",
-        vol.Required("content"): dict,
+        vol.Required("content"): vol.All(str, vol.Length(max=MAX_SIZE)),
         vol.Required("language"): str,
     }
 )
 @require_admin
-@callback
-def handle_check_alert(
-    _hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+@async_response
+async def handle_check_alert(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send what is in the file of a shared alert, if it is right."""
     try:
-        entry = ENTRY_SCHEMA(msg["content"])
-    except vol.Invalid as err:
+        content = await hass.async_add_executor_job(read_file, msg["content"])
+        entry = ENTRY_SCHEMA(content)
+    except (ValueError, vol.Invalid) as err:
         connection.send_error(msg["id"], "invalid_alert", str(err))
         return
     connection.send_result(msg["id"], describe(entry, msg["language"]))
