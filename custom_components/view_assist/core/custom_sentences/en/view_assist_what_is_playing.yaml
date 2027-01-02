@@ -3,6 +3,7 @@ language: "en"
 expansion_rules:
   playing_song: "(song|music|track)"
   playing_now: "[(currently|presently|right now|at the moment)] playing"
+  playing_when: "(now|currently|presently|right now|at the moment)"
   playing_who: "(who's|who is) (singing|playing)"
   playing_where: "(in|on|at) [<the>] {area}"
 
@@ -12,6 +13,7 @@ intents:
       - sentences:
           - "<what_is> [<the>] <playing_song> [that is|that's] <playing_now>"
           - "<what_is> <playing_now>"
+          - "<what_is> playing <playing_when>"
           - "<what_is> this [(song|track)]"
           - "(what|which) <playing_song> is (this|<playing_now>)"
           - "<playing_who> [this|<the> <playing_song>]"
@@ -32,6 +34,8 @@ responses:
         {#- TRANSLATE: success. Say what is playing. Keep the {{ }} parts unchanged. -#}
         Currently playing {{ state.attributes.media_title | default('something', true) }}
         {%- if state.attributes.media_artist %} by {{ state.attributes.media_artist }}{% endif -%}
+        {#- TRANSLATE: only said when the album is known. Keep the {{ }} part. -#}
+        {%- if state.attributes.media_album_name %} from the album {{ state.attributes.media_album_name }}{% endif -%}
         {#- TRANSLATE: only said when the user asked about a room, e.g. "in the kitchen". Keep the {{ }} part. -#}
         {%- if slots is defined and slots.area is defined and slots.area %} in the {{ slots.area }}{% endif -%}
         {%- else -%}
