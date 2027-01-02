@@ -10,7 +10,8 @@ unavailable and incompatible_device when the player cannot do what was asked.
 
 ViewAssistMusicStop stops playback, where the built-in HassMediaPause intent
 pauses it. Its sentences take "stop the music" and "stop playing" over from the
-built-in pause sentences.
+built-in pause sentences. On a satellite with no music player it acts on the
+player that is playing in the area of the satellite, as those sentences did.
 
 ViewAssistMusicFavorite presses the favorite button that Music Assistant adds to
 the device of each of its players.
@@ -131,6 +132,27 @@ async def _async_call_action(
         raise intent.IntentHandleError(
             f"Error calling {domain}.{action}: {err}"
         ) from err
+
+
+def _get_playing_area_player(intent_obj: Intent) -> str | None:
+    """Return the media player that is playing in the area of the satellite, or None.
+
+    For a satellite with no music player, as the built-in media intents do.
+    """
+    area_id = intent_obj.slots.get("preferred_area_id", {}).get("value")
+    if not area_id:
+        return None
+    match_result = intent.async_match_targets(
+        intent_obj.hass,
+        intent.MatchTargetsConstraints(
+            area_name=area_id,
+            domains={MEDIA_PLAYER_DOMAIN},
+            assistant=intent_obj.assistant,
+            states={STATE_PLAYING},
+            single_target=True,
+        ),
+    )
+    return match_result.states[0].entity_id if match_result.is_match else None
 
 
 def _find_source(spoken: str, sources: list[str]) -> str | None:
@@ -357,7 +379,8 @@ class VAMusicStopIntentHandler(IntentOverrideHandler):
     description = """
         Stops playback on the music player of the View Assist satellite. Use it
         when the user asks to stop the music, not to pause it. A player that
-        cannot stop is paused.
+        cannot stop is paused. A satellite with no music player stops the
+        player that is playing in its area.
         """
 
     @override
@@ -367,6 +390,8 @@ class VAMusicStopIntentHandler(IntentOverrideHandler):
 
         response = self.create_override_handler_response(intent_obj)
         player = self.get_device_info(intent_obj).music_player
+        if not player:
+            player = _get_playing_area_player(intent_obj)
         if error := _get_player_error(hass, player):
             response.async_set_error(error)
             return response
