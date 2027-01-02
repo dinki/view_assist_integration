@@ -3576,7 +3576,7 @@ class PluginsPage {
 
   _createSettings() {
     const { settings, content } = this._draft;
-    const rows = content.url ? [] : [this._createEntityRow()];
+    const rows = content.url || this._plugin.is_game ? [] : [this._createEntityRow()];
     if (Object.keys(content.words).length) {
       const error = (this._errors.words = create("div", "error"));
       const again = create("button", "outlined", this._text("plugin_look_up_again"));

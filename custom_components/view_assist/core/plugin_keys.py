@@ -117,6 +117,23 @@ def describe_setting(plugin: ViewAssistPlugin, key: str) -> dict[str, str]:
     }
 
 
+def describe_selector(plugin: ViewAssistPlugin, key: str) -> dict[str, Any]:
+    """Return the selector of a setting, with its choices as the sentence file calls them."""
+    selector = plugin.setting_options[key]["selector"]
+    label = (plugin.text.get("settings") or {}).get(key)
+    names = label.get("options") if isinstance(label, dict) else None
+    select = selector.get("select")
+    if not names or not select:
+        return selector
+    options = [
+        {"value": option, "label": str(names.get(option, option))}
+        if isinstance(option, str)
+        else option
+        for option in select["options"]
+    ]
+    return {"select": {**select, "options": options}}
+
+
 def _is_filled_in(plugin: ViewAssistPlugin, name: str) -> bool:
     """Return if a setting has a value."""
     return plugin.settings[name] not in (None, "")

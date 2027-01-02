@@ -202,6 +202,8 @@ class StatusManager(DeviceModule, Status):
         self.last_user_activity: datetime | None = None
         self.attract_active: bool = False
         self.attract_command_running: bool = False
+        # A game covers the screen, so no other view may be opened for lack of use
+        self.game_active: bool = False
 
         # Device entry events
         self._config.async_on_unload(
@@ -223,6 +225,7 @@ class StatusManager(DeviceModule, Status):
             "last_user_activity",
             "attract_active",
             "attract_command_running",
+            "game_active",
         ]:
             if self._initialised:
                 # Only set to false if false.  If True or None then set True

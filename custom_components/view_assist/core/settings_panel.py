@@ -71,7 +71,7 @@ from .onboarding import async_setup_onboarding
 from .plugin_credit import async_get_logo, find_source
 from .plugin_data import async_get_data
 from .plugin_entries import find_lists, pick_entry
-from .plugin_keys import describe_setting, get_plugin_keys
+from .plugin_keys import describe_selector, describe_setting, get_plugin_keys
 from .plugin_pictures import use_downloaded_pictures
 from .plugin_setup import (
     async_get_dashboard_view,
@@ -918,7 +918,7 @@ def _describe_plugin(plugin: ViewAssistPlugin) -> dict[str, Any]:
         {
             "key": key,
             **describe_setting(plugin, key),
-            "selector": option["selector"],
+            "selector": describe_selector(plugin, key),
             "default": option["default"],
         }
         for key, option in plugin.setting_options.items()
@@ -928,6 +928,7 @@ def _describe_plugin(plugin: ViewAssistPlugin) -> dict[str, Any]:
         "display_name": plugin.text.get("name") or plugin.name,
         "description": plugin.text.get("description", ""),
         "is_own": plugin.is_own,
+        "is_game": bool(plugin.game),
         "is_changed": plugin.is_changed,
         "enabled": plugin.enabled,
         "is_ready": plugin.is_ready,

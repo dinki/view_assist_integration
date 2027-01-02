@@ -176,6 +176,7 @@ class AttractManager(DeviceModule):
             or sm.do_not_disturb in ("on", True)
             or sm.is_music_playing
             or sm.alarm_sounding
+            or sm.game_active
             or self._has_timer(sm)
             or bool(self._hass.data[DOMAIN].get(DATA_CALL))
         )

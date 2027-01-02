@@ -322,6 +322,7 @@ class VAEventType(StrEnum):
     TIMER_UPDATE = "timer_update"
     RELOAD = "reload"
     SCREEN_TAP = "screen_tap"
+    GAME = "game"
 
 
 @dataclass

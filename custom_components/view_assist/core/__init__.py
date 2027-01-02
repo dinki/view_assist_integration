@@ -21,6 +21,7 @@ from .alarm_streamer import AlarmStreamer
 from .alerts import AlertsManager
 from .calendar import CalendarDialogManager
 from .conversation_monitor import ConversationMonitor
+from .games import GamesManager
 from .http import HTTPManager
 from .intents import IntentsManager
 from .intercom import IntercomManager
@@ -57,6 +58,7 @@ LOAD_MODULES = [
     CalendarDialogManager,
     IntercomManager,
     VoiceBroadcastManager,
+    GamesManager,
     SettingsPanelManager,
 ]
 

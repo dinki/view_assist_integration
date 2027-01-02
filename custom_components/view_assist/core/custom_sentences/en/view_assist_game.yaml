@@ -1,0 +1,24 @@
+language: "en"
+
+intents:
+  ViewAssistEndGame:
+    data:
+      - sentences:
+          - "(end|stop|quit|exit|cancel) [the|this|my] [trivia|song|music] game"
+          - "(end|stop|quit|exit|cancel) [the] trivia"
+
+responses:
+  intents:
+    ViewAssistEndGame:
+      default: >
+        {% if slots.error is defined %}
+          There is no game to end.
+        {% else %}
+          Okay, the game is over.
+        {% endif %}
+
+# Shown in the View Assist settings
+text:
+  game:
+    name: "Games"
+    example: "end the game"
