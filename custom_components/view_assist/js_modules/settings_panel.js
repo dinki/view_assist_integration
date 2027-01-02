@@ -364,6 +364,14 @@ const isEmpty = (value) =>
 const unwrap = (value) =>
   value && typeof value === "object" && "active_choice" in value ? value[value.active_choice] : value;
 
+// The place for a question about leaving: at the top, so it is seen before the page is long
+function createLeavePlace(page) {
+  page.querySelector(":scope > .leave-question")?.remove();
+  const place = create("div", "leave-question");
+  page.prepend(place);
+  return place;
+}
+
 function create(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -3373,7 +3381,7 @@ class PluginsPage {
   // Back to the list, after asking if there are unsaved changes
   leave() {
     if (this._saving) return;
-    if (this.isDirty) this._ask("plugin_leave_ask", "plugin_leave", () => this._close());
+    if (this.isDirty) this._ask("plugin_leave_ask", "plugin_leave", () => this._close(), [], createLeavePlace(this._page));
     else this._close();
   }
 
@@ -4312,11 +4320,11 @@ class PluginsPage {
     if (error && withScroll) (place ?? this._previewError).scrollIntoView({ block: "center" });
   }
 
-  _ask(question, action, onConfirm, fields = []) {
+  _ask(question, action, onConfirm, fields = [], place = this._question) {
     const box = create("div", "editor plugin-question");
     const actions = create("div", "actions");
     const cancel = create("button", "", this._text("cancel"));
-    cancel.addEventListener("click", () => this._question.replaceChildren());
+    cancel.addEventListener("click", () => place.replaceChildren());
     const confirm = create("button", "primary", this._text(action));
     confirm.addEventListener("click", async () => {
       confirm.disabled = true;
@@ -4325,8 +4333,8 @@ class PluginsPage {
     });
     actions.append(cancel, confirm);
     box.append(create("div", "", this._text(question)), ...fields, actions);
-    this._question.replaceChildren(box);
-    box.scrollIntoView({ block: "nearest" });
+    place.replaceChildren(box);
+    box.scrollIntoView({ block: place === this._question ? "nearest" : "center" });
     (box.querySelector("input") ?? cancel).focus({ preventScroll: true });
   }
 
@@ -4481,7 +4489,7 @@ class AlertsPage {
 
   leave() {
     if (this._isSending) return;
-    if (this.isDirty) this._ask("alert_leave_ask", "plugin_leave", () => this._close());
+    if (this.isDirty) this._ask("alert_leave_ask", "plugin_leave", () => this._close(), createLeavePlace(this._page));
     else this._close();
   }
 
@@ -5757,11 +5765,11 @@ class AlertsPage {
     }
   }
 
-  _ask(question, action, onConfirm) {
+  _ask(question, action, onConfirm, place = this._question) {
     const box = create("div", "editor plugin-question");
     const actions = create("div", "actions");
     const cancel = create("button", "", this._text("cancel"));
-    cancel.addEventListener("click", () => this._question.replaceChildren());
+    cancel.addEventListener("click", () => place.replaceChildren());
     const confirm = create("button", "primary", this._text(action));
     confirm.addEventListener("click", async () => {
       confirm.disabled = true;
@@ -5770,8 +5778,8 @@ class AlertsPage {
     });
     actions.append(cancel, confirm);
     box.append(create("div", "", this._text(question)), actions);
-    this._question.replaceChildren(box);
-    box.scrollIntoView({ block: "nearest" });
+    place.replaceChildren(box);
+    box.scrollIntoView({ block: place === this._question ? "nearest" : "center" });
     cancel.focus({ preventScroll: true });
   }
 }
@@ -5804,7 +5812,7 @@ class StatusIconsPage extends AlertsPage {
 
   leave() {
     if (this._isSending) return;
-    if (this.isDirty) this._ask("icon_leave_ask", "plugin_leave", () => this._close());
+    if (this.isDirty) this._ask("icon_leave_ask", "plugin_leave", () => this._close(), createLeavePlace(this._page));
     else this._close();
   }
 
@@ -6625,6 +6633,7 @@ class ViewAssistSettingsPanel extends HTMLElement {
     // These keep an unsaved draft
     const editor = { plugins: this._plugins, alerts: this._alerts, icons: this._statusIcons }[page];
     const isAsking = editor?.isDirty;
+    if (editor) editor._isBrowsing = false;
     if (!isAsking) editor?.forget();
     this._render();
     if (isAsking) editor.leave();
