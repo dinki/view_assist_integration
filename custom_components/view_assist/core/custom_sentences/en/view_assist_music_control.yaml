@@ -190,6 +190,8 @@ responses:
             The music player is not available.
         {% elif error == 'incompatible_device' %}
             The music player cannot be stopped.
+        {% elif slots.paused is defined %}
+            Paused.
         {% else %}
             Stopped.
         {% endif %}

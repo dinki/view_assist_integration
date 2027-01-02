@@ -54,6 +54,7 @@ from homeassistant.components.media_player import (
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_SUPPORTED_FEATURES,
+    SERVICE_MEDIA_PAUSE,
     SERVICE_MEDIA_STOP,
     SERVICE_REPEAT_SET,
     SERVICE_SHUFFLE_SET,
@@ -355,7 +356,8 @@ class VAMusicStopIntentHandler(IntentOverrideHandler):
     intent_type = "ViewAssistMusicStop"
     description = """
         Stops playback on the music player of the View Assist satellite. Use it
-        when the user asks to stop the music, not to pause it.
+        when the user asks to stop the music, not to pause it. A player that
+        cannot stop is paused.
         """
 
     @override
@@ -365,14 +367,23 @@ class VAMusicStopIntentHandler(IntentOverrideHandler):
 
         response = self.create_override_handler_response(intent_obj)
         player = self.get_device_info(intent_obj).music_player
-        if error := _get_player_error(hass, player, MediaPlayerEntityFeature.STOP):
+        if error := _get_player_error(hass, player):
             response.async_set_error(error)
             return response
+
+        # A player that cannot stop is paused, as the built-in sentences do
+        service = SERVICE_MEDIA_STOP
+        if _get_player_error(hass, player, MediaPlayerEntityFeature.STOP):
+            if error := _get_player_error(hass, player, MediaPlayerEntityFeature.PAUSE):
+                response.async_set_error(error)
+                return response
+            service = SERVICE_MEDIA_PAUSE
+            response.async_set_speech_slots({"paused": True})
 
         await _async_call_action(
             intent_obj,
             MEDIA_PLAYER_DOMAIN,
-            SERVICE_MEDIA_STOP,
+            service,
             {ATTR_ENTITY_ID: player},
         )
         return response
