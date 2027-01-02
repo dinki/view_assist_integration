@@ -54,6 +54,7 @@ from .plugin_credit import (
 )
 from .plugin_data import async_get_data, async_get_entity_data, quiet
 from .plugin_entries import PICK_SCHEMA, pick_entry
+from .plugin_game import GAME_SCHEMA, get_example_state
 from .plugin_keys import (
     HEADERS_SCHEMA,
     SAVED_KEY,
@@ -156,8 +157,8 @@ PLUGIN_SCHEMA = vol.Schema(
         vol.Optional("full_screen", default=False): bool,
         # Whether it is only worth asking for on a device with a display
         vol.Optional("needs_screen", default=False): bool,
-        # A website, or an entity that an action can update first
-        vol.Required("source"): vol.Any(
+        # A website, or an entity that an action can update first. A game has neither
+        vol.Optional("source"): vol.Any(
             {
                 # A setting can be used in both, such as an API key
                 vol.Required("url"): check_source_url,
@@ -170,6 +171,7 @@ PLUGIN_SCHEMA = vol.Schema(
                 vol.Optional("action"): ACTION_SCHEMA,
             },
         ),
+        vol.Optional("game"): GAME_SCHEMA,
         # Which entry of a list goes on top
         vol.Optional("pick", default=dict): PICK_SCHEMA,
         # Shows where the data comes from. Its text is in the sentence file
@@ -273,6 +275,7 @@ class ViewAssistPlugin:
     entity: str = ""
     integration: str = ""
     action: dict[str, Any] | None = None
+    game: dict[str, Any] | None = None
     words: dict[str, Any] = field(default_factory=dict)
     word_choices: dict[str, Any] = field(default_factory=dict)
     requirements: list[dict[str, str]] = field(default_factory=list)
@@ -315,6 +318,21 @@ class ViewAssistPlugin:
         return get_intent_type(self.name)
 
     @property
+    def _source(self) -> dict[str, Any]:
+        """Return where the data comes from, as it is written in plugin.yaml."""
+        if self.url:
+            return {
+                "url": self.url,
+                **({"headers": self.headers} if self.headers else {}),
+                "keep_seconds": self.keep_seconds,
+            }
+        return {
+            "entity": self.entity,
+            "integration": self.integration,
+            **({"action": self.action} if self.action else {}),
+        }
+
+    @property
     def config(self) -> dict[str, Any]:
         """Return the contents of plugin.yaml."""
         return {
@@ -326,17 +344,7 @@ class ViewAssistPlugin:
             "show_header": self.show_header,
             "full_screen": self.full_screen,
             "needs_screen": self.needs_screen,
-            "source": {
-                "url": self.url,
-                **({"headers": self.headers} if self.headers else {}),
-                "keep_seconds": self.keep_seconds,
-            }
-            if self.url
-            else {
-                "entity": self.entity,
-                "integration": self.integration,
-                **({"action": self.action} if self.action else {}),
-            },
+            **({"game": self.game} if self.game else {"source": self._source}),
             **({"pick": self.pick} if self.pick != PICK_SCHEMA({}) else {}),
             **({"credit": self.credit} if self.credit != CREDIT_SCHEMA({}) else {}),
             **(
@@ -451,7 +459,9 @@ def load_plugin(
     files = {file.stem: file for file in path.glob("sentences/*.yaml")}
     template = path / "template.html"
     own_view = path / "view.yaml"
-    source = config["source"]
+    if ("source" in config) == ("game" in config):
+        raise vol.Invalid("a plugin needs either a source or a game")
+    source = config.get("source", {})
     state_file = root / STATE_DIR / f"{path.name}.json"
     changed = any(key in edits for key in EDITABLE_KEYS)
     if with_edits and not is_own:
@@ -510,6 +520,7 @@ def load_plugin(
         credit=edits.get("credit", config["credit"]),
         integration=source.get("integration", ""),
         action=source.get("action"),
+        game=config.get("game"),
         words=config["words"],
         word_choices=edits["words"],
         requirements=config["requirements"],
@@ -963,7 +974,9 @@ def apply_draft(
         for key in ("url", "entity", "integration", "action")
     }
     # An empty address is a mistake, unless something else gives the data
-    is_website = bool(source["url"]) or not any(source.values())
+    is_website = not plugin.game and (
+        bool(source["url"]) or not any(source.values())
+    )
     if is_website:
         source["url"] = check("url", check_source_url, source["url"])
         try:
@@ -1251,6 +1264,9 @@ async def async_get_plugin_data(
     keep_seconds: int,
 ) -> Any:
     """Return the data of a plugin, from its website or its entity."""
+    if plugin.game:
+        # A game makes its own while it is played, so this is only for a preview
+        return get_example_state(plugin.text)
     if plugin.url:
         url, headers = fill_source(plugin, words)
         try:
@@ -1354,6 +1370,17 @@ class PluginIntentHandler(IntentOverrideHandler):
             entry is not None and entry.runtime_data.core.type in DISPLAY_DEVICE_TYPES
         )
 
+    def _start_game(self, intent_obj: Intent) -> None:
+        """Start the plugin's game on the device that was asked."""
+        slots = intent_obj.slots
+        # The games module imports this one
+        intent_obj.hass.data[DOMAIN]["GamesManager"].async_start(
+            self.get_device_info(intent_obj).entry,
+            self.plugin,
+            category=slots.get("category", {}).get("value", ""),
+            players=int(slots.get("players", {}).get("value", 0)),
+        )
+
     @override
     async def async_handle(self, intent_obj: Intent) -> IntentOverrideResponse:
         """Answer the command from the plugin's data source."""
@@ -1364,6 +1391,9 @@ class PluginIntentHandler(IntentOverrideHandler):
             return response
 
         hass = intent_obj.hass
+        if plugin.game:
+            self._start_game(intent_obj)
+            return response
         has_screen = self._has_screen(intent_obj)
         said = {
             name: str(intent_obj.slots[name]["value"])

@@ -1,3 +1,4 @@
+import { gameScreen } from "./game.js?v=0.1.0";
 import { mirror, reportMirror } from "./mirror.js?v=1.0.32-rc22";
 import { addAnimations, styleIcon } from "./status_icon.js?v=0.1.0";
 import { timerCards } from "./timers.js?v=1.0.30";
@@ -708,6 +709,7 @@ class ViewAssist {
       }
 
       this.register_activity_listener();
+      gameScreen.setup((action, value) => this.send_game_action(action, value));
 
     } catch (e) {
       console.log("Error on initialisation: ", e.message);
@@ -766,6 +768,20 @@ class ViewAssist {
       });
     } catch (e) {
       console.log("View Assist - Error registering activity: ", e.message);
+    }
+  }
+
+  async send_game_action(action, value) {
+    if (!this.connected || mirror) return;
+    try {
+      await this._hass.callWS({
+        type: 'view_assist/game_action',
+        browser_id: this.variables.browser_id,
+        action,
+        value,
+      });
+    } catch (e) {
+      console.log("View Assist - Error sending game action: ", e.message);
     }
   }
 
@@ -846,7 +862,7 @@ class ViewAssist {
       this.mirrored_navigation = payload;
       return;
     }
-    if (event === "assist_state_change" || event === "volume_change") {
+    if (["assist_state_change", "volume_change", "game"].includes(event)) {
       await this.incoming_message({ event, payload });
       return;
     }
@@ -952,13 +968,18 @@ class ViewAssist {
         if (mirror || !is_mimic) {
           // Listening hides the volume popup
           volumePopup.setListening(payload["state"] === "listening");
-          this.show_assist_listening_overlay(payload["state"], payload["style"])
+          // The pop up would cover the question
+          const style = gameScreen.isVisible ? "kitt_bar" : payload["style"];
+          this.show_assist_listening_overlay(payload["state"], style)
         }
         break;
       case "volume_change":
         if (mirror || !is_mimic) {
           volumePopup.show(payload["volume"]);
         }
+        break;
+      case "game":
+        if (mirror || !is_mimic) gameScreen.update(payload);
         break;
       default:
         console.log("ViewAssist - unknown event: " + event);

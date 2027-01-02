@@ -103,11 +103,12 @@ class DisplayManager(DeviceModule):
             while True:
                 await asyncio.sleep(1)  # Check inactivity every 1 second
 
-                # Skip if assist is active, on hold screen, or timer is sounding
+                # Skip if assist is active, on hold screen, timer is sounding or in a game
                 if (
                     sm.assist_state != AssistSatelliteState.IDLE
                     or (sm.hold and sm.current_path == sm.hold_view)
                     or sm.alarm_sounding
+                    or sm.game_active
                 ):
                     continue
 

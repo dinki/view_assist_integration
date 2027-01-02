@@ -235,6 +235,7 @@ class WebsocketListenerHandler:
             VAEventType.ASSIST_STATE_CHANGE,
             VAEventType.NAVIGATION,
             VAEventType.VOLUME_CHANGE,
+            VAEventType.GAME,
             VAEventType.RELOAD,
         ]:
             _LOGGER.debug(

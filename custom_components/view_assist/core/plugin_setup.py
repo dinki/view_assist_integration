@@ -88,7 +88,7 @@ async def async_get_needs(
     """Return what a plugin needs, and if that is there."""
     needs = await async_get_required(hass, plugin.requirements)
     needs += get_setting_needs(plugin)
-    if not plugin.url:
+    if not plugin.url and not plugin.game:
         # The one the author used may not exist in this home
         is_there = bool(plugin.entity) and (
             hass.states.get(plugin.entity) is not None

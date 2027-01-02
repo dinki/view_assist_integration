@@ -40,6 +40,7 @@ RELAYED_EVENTS = [
     VAEventType.ASSIST_STATE_CHANGE,
     VAEventType.NAVIGATION,
     VAEventType.VOLUME_CHANGE,
+    VAEventType.GAME,
 ]
 # A mirror gets the new status for these. It is never registered or unregistered itself
 STATUS_EVENTS = [
